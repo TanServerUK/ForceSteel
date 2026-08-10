@@ -502,6 +502,13 @@ export const HeroPanel = (props: Props) => {
 												{getVitals('summary')}
 											</div>
 										</div>
+										{
+											hero.picture ?
+												<div className='overview-tile clickable portrait-tile' onClick={() => props.onShowState(HeroModalType.Vitals)}>
+													<img className='hero-portrait' src={hero.picture} alt={hero.name || 'Hero'} />
+												</div>
+												: null
+										}
 										<div className='rail-vitals' ref={vitalsRef}>
 											{getVitals('sidebar')}
 										</div>
