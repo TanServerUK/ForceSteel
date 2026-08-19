@@ -75,6 +75,12 @@
 	/// Surface of a control
 	--fs-control-surface: rgb(236, 238, 241);
 
+	/// Vitals: Stamina, its temporary buffer, the Heroic Resource, and Surges.
+	--fs-vital-stamina: #C24240;
+	--fs-vital-stamina-temp: #647C30;
+	--fs-vital-resource: #4F6FAD;
+	--fs-vital-surges: #A78229;
+
 	// ---------------------------------------------------------------
 	// Theme-invariant tokens.
 	//
@@ -110,4 +116,8 @@ html[data-theme='dark'] {
 	--fs-border: rgba(255, 255, 255, 0.12);
 	--fs-border-strong: rgba(255, 255, 255, 0.2);
 	--fs-control-surface: rgb(44, 48, 54);
+	--fs-vital-stamina: #C24240;
+	--fs-vital-stamina-temp: #647C30;
+	--fs-vital-resource: #4F6FAD;
+	--fs-vital-surges: #A78229;
 }
