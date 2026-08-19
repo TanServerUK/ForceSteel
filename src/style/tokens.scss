@@ -93,6 +93,12 @@
 	// than the dark line, so the pair reads as engraved, but visible on white
 	--fs-engrave-light: rgba(16, 24, 40, 0.05);
 
+	/// Vitals: Stamina, its temporary buffer, the Heroic Resource, and Surges.
+	--fs-vital-stamina: #C24240;
+	--fs-vital-stamina-temp: #647C30;
+	--fs-vital-resource: #4F6FAD;
+	--fs-vital-surges: #A78229;
+
 	// ---------------------------------------------------------------
 	// Theme-invariant tokens.
 	//
@@ -135,4 +141,8 @@ html[data-theme='dark'] {
 	--fs-sunken-shadow: inset 0 2px 3px 0 rgba(0, 0, 0, 0.3);
 	--fs-engrave-dark: rgba(0, 0, 0, 0.5);
 	--fs-engrave-light: rgba(255, 255, 255, 0.07);
+	--fs-vital-stamina: #C24240;
+	--fs-vital-stamina-temp: #647C30;
+	--fs-vital-resource: #4F6FAD;
+	--fs-vital-surges: #A78229;
 }
