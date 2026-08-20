@@ -77,6 +77,7 @@
 
 	/// Vitals: Stamina, its temporary buffer, the Heroic Resource, and Surges.
 	--fs-vital-stamina: #C24240;
+	--fs-vital-stamina-winded: #7A1F1F;
 	--fs-vital-stamina-temp: #647C30;
 	--fs-vital-resource: #4F6FAD;
 	--fs-vital-surges: #A78229;
@@ -117,6 +118,7 @@ html[data-theme='dark'] {
 	--fs-border-strong: rgba(255, 255, 255, 0.2);
 	--fs-control-surface: rgb(44, 48, 54);
 	--fs-vital-stamina: #C24240;
+	--fs-vital-stamina-winded: #7A1F1F;
 	--fs-vital-stamina-temp: #647C30;
 	--fs-vital-resource: #4F6FAD;
 	--fs-vital-surges: #A78229;
