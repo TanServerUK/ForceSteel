@@ -86,6 +86,9 @@ export const useNavigation = () => {
 				return navigate(`/help/${topicID}`);
 			}
 			return navigate('/help');
+		},
+		goToDashboard: () => {
+			return navigate('/dashboard');
 		}
 	};
 };
