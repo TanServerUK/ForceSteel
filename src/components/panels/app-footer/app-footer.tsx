@@ -1,5 +1,5 @@
 import { Badge, Button, Divider, Drawer, Flex, Space, Tag } from 'antd';
-import { BookOutlined, DatabaseFilled, InfoCircleOutlined, PlayCircleOutlined, QuestionCircleOutlined, ReadOutlined, SettingOutlined, TableOutlined, TeamOutlined, UserOutlined, WarningFilled } from '@ant-design/icons';
+import { BookOutlined, DashboardOutlined, DatabaseFilled, InfoCircleOutlined, PlayCircleOutlined, QuestionCircleOutlined, ReadOutlined, SettingOutlined, TableOutlined, TeamOutlined, UserOutlined, WarningFilled } from '@ant-design/icons';
 import { ButtonConfig, ButtonGroup } from '@/components/controls/button-group/button-group';
 import { ReactNode, useState } from 'react';
 import { getPlayerJoinStatusText, usePlayerJoinContext } from '@/hooks/use-player-join';
@@ -29,7 +29,7 @@ export interface FooterParams {
 }
 
 interface Props {
-	page: 'welcome' | 'heroes' | 'library' | 'session' | 'player-view' | 'clocktower' | 'help';
+	page: 'welcome' | 'heroes' | 'library' | 'session' | 'dashboard' | 'player-view' | 'clocktower' | 'help';
 	hero: Hero | null;
 	params: FooterParams;
 	/** On player pages, shown where the navigation would be */
@@ -134,6 +134,10 @@ export const AppFooter = (props: Props) => {
 								<Divider orientation='vertical' />
 								<Button type='text' className={props.page === 'session' ? 'selected' : ''} icon={<PlayCircleOutlined />} onClick={() => navigation.goToSession()}>
 									{isSmall ? null : 'Session'}
+								</Button>
+								<Divider orientation='vertical' />
+								<Button type='text' className={props.page === 'dashboard' ? 'selected' : ''} icon={<DashboardOutlined />} onClick={() => navigation.goToDashboard()}>
+									{isSmall ? null : 'Dashboard'}
 								</Button>
 							</Flex>
 				}
