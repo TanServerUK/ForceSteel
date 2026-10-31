@@ -143,6 +143,7 @@ export const AppRoutes = (props: Props) => {
 									importHeroes={importHeroes}
 									showParty={onShowParty}
 									onActiveChanged={persistHero}
+									onOrderChanged={heroes => heroes.forEach(persistHero)}
 								/>
 							}
 						/>
