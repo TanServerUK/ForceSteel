@@ -1,6 +1,6 @@
 import { Dispatch, ReactNode, SetStateAction, Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
-import { useDataManager, useDirectorSourcebooks, useHeroes, useHomebrewSourcebooks, useSourcebooks } from '@/contexts/data-context';
+import { useDirectorSourcebooks, useHomebrewSourcebooks, useSourcebooks } from '@/contexts/data-context';
 import { ConnectionSettings } from '@/models/connection-settings';
 import { FallbackPage } from '@/components/pages/fallback/fallback-page';
 import { FooterParams } from '@/components/panels/app-footer/app-footer';
@@ -44,8 +44,6 @@ export const AppRoutes = (props: Props) => {
 	const sourcebooks = useSourcebooks();
 	const directorSourcebooks = useDirectorSourcebooks();
 	const homebrewSourcebooks = useHomebrewSourcebooks();
-	const heroes = useHeroes();
-	const dataManager = useDataManager();
 
 	const { persistHero, persistHomebrewSourcebook, persistConnectionSettings } = props.persistence;
 	const {
@@ -142,6 +140,7 @@ export const AppRoutes = (props: Props) => {
 									importHeroes={importHeroes}
 									showParty={onShowParty}
 									onActiveChanged={persistHero}
+									onOrderChanged={heroes => heroes.forEach(persistHero)}
 								/>
 							}
 						/>
@@ -317,13 +316,7 @@ export const AppRoutes = (props: Props) => {
 					/>
 					<Route
 						path='dashboard'
-						element={
-							<DashboardPage
-								heroes={heroes.filter(h => h.isActive)}
-								params={footerParams}
-								refreshHeroes={() => dataManager.refreshHeroes(connectionSettings.dataSource)}
-							/>
-						}
+						element={<DashboardPage params={footerParams} />}
 					/>
 				</Route>
 				<Route
