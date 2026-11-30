@@ -1,5 +1,6 @@
 import { useDataManager, useHeroes, useOptions, useSourcebooks } from '@/contexts/data-context';
 import { Element } from '@/models/element';
+import { EncounterLogic } from '@/logic/encounter-logic';
 import { EncounterSlot } from '@/models/encounter';
 import { FactoryLogic } from '@/logic/factory-logic';
 import { Hero } from '@/models/hero';
@@ -81,6 +82,35 @@ export const useHeroActions = (props: Props) => {
 		persistHero(hero).then(() => navigation.goToHeroView(hero.id));
 
 		return hero;
+	};
+
+	// Imports several heroes at once - from a multi-file import, say - and stays on the hero list,
+	// rather than opening each of them in turn; a single hero is opened, just as importHero does
+	const importHeroes = (list: Hero[], folder: string) => {
+		if (list.length === 1) {
+			importHero(list[0], folder);
+			return;
+		}
+
+		// Two of the files might be the same hero, as well as one of them being a hero we already have
+		const ids = heroes.map(h => h.id);
+		list.forEach(hero => {
+			if (ids.includes(hero.id)) {
+				hero.id = Utils.guid();
+			}
+			ids.push(hero.id);
+			hero.folder = folder;
+			HeroUpdateLogic.updateHero(hero, sourcebooks);
+
+			persistHero(hero);
+		});
+
+		setDrawer(null);
+		notify.info({
+			title: 'Heroes Imported',
+			description: `${list.length} heroes have been imported.`,
+			placement: 'top'
+		});
 	};
 
 	const copyHero = (hero: Hero) => {
@@ -174,6 +204,19 @@ export const useHeroActions = (props: Props) => {
 		persistHero(copy);
 	};
 
+	const removeMonsterFromSquad = (hero: Hero, slotID: string, monsterID: string) => {
+		const copy = Utils.copy(hero);
+
+		copy.state.controlledSlots
+			.filter(s => s.id === slotID)
+			.forEach(slot => EncounterLogic.removeMonsterFromSlot(slot, monsterID));
+
+		// A squad with no monsters left in it goes too
+		copy.state.controlledSlots = copy.state.controlledSlots.filter(s => (s.id !== slotID) || (s.monsters.length > 0));
+
+		persistHero(copy);
+	};
+
 	const updateControlledMonster = (hero: Hero, monster: Monster) => {
 		const copy = Utils.copy(hero);
 
@@ -233,6 +276,7 @@ export const useHeroActions = (props: Props) => {
 		deleteHero,
 		saveHero,
 		importHero,
+		importHeroes,
 		copyHero,
 		exportHeroData,
 		exportHeroImage,
@@ -242,6 +286,7 @@ export const useHeroActions = (props: Props) => {
 		addSquad,
 		removeSquad,
 		addMonsterToSquad,
+		removeMonsterFromSquad,
 		setControlledMonsterDefeated,
 		setControlledMonsterHidden,
 		selectControlledMonster,

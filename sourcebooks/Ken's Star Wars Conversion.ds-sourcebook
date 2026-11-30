@@ -1,7 +1,7 @@
 {
 	"id": "8cc13b2e-6f37-4bd4-93fe-5bd15aae826c",
-	"name": "Ken's Star Wars Conversion (v1.5)",
-	"description": "A full Star Wars reskin of Draw Steel: smugglers, Jedi and Sith, bounty hunters, and rebels adventuring across a galaxy far, far away. All nine core Classes are reskinned, along with the Beastheart and the Legion-Master (Summoner). The book also covers Ancestries, Cultures, Careers, Complications, Skills, Perks, Titles (including the Jedi, Grey and Sith Force Sensitivity track), Domains, Kits (including seven lightsaber-form Kits and seven blaster Kits), Treasures (including four lightsaber Treasures), Imbuements, and a Languages family tree remapped to real Star Wars lore.\n\nVersion 1.5 (2026-11-02).",
+	"name": "Ken's Star Wars Conversion (v1.6)",
+	"description": "A full Star Wars reskin of Draw Steel: smugglers, Jedi and Sith, bounty hunters, and rebels adventuring across a galaxy far, far away. All nine core Classes are reskinned, along with the Beastheart and the Legion-Master (Summoner). The book also covers Ancestries, Cultures, Careers, Complications, Skills, Perks, Titles (including the Jedi, Grey and Sith Force Sensitivity track), Domains, Kits (including seven lightsaber-form Kits and seven blaster Kits), Treasures (including four lightsaber Treasures), Imbuements, and a Languages family tree remapped to real Star Wars lore.\n\nVersion 1.6 (2026-11-30).",
 	"type": "Homebrew",
 	"adventures": [],
 	"ancestries": [
@@ -5264,8 +5264,10 @@
 							"id": "249c1791-7b8e-4c5a-a7c9-a97cb6f12c84",
 							"name": "Templar",
 							"description": "You are the ultimate representation of the justice of your training or connection to the Force, brought to bear across the galaxy. Whenever you use your Judgment ability, you can use a free triggered action to use a warden domain effect associated with your chosen domain, or a domain you access with virtue. If the effect calls for the use of your Intuition score, you use your Presence score instead. If the effect uses your warden level, use your inquisitor level instead.\n\nAdditionally, whenever you take a respite, you can open a portal to rest in connection with that power and bring along any allies. When you do, you can ask it three questions, which the Director must answer honestly if it knows the answers (though they might answer cryptically or incompletely). When you finish your respite, you and your allies can appear at any location in the galaxy where that power is strongly felt.\n\nWhile you rest in its presence, that power might also give you priority targets to enact justice upon. You and your allies each have a double edge on power rolls made against such targets. If you attempt to open a portal to that power again before you have defeated your priority targets, you suffer its wrath, as determined by the Director.",
-							"type": "Text",
-							"data": null
+							"type": "Package",
+							"data": {
+								"tag": "conduit-prayer"
+							}
 						},
 						{
 							"id": "3978d6e4-86c1-46f3-a25d-2548227b5c70",
@@ -5287,6 +5289,23 @@
 								"canBeNegative": false,
 								"value": 0,
 								"thresholds": []
+							}
+						},
+						{
+							"id": "122f7528-e476-4aad-b9b2-206763ba3c3c",
+							"name": "Domain",
+							"description": "You can spend 3 virtue to access one of your order’s other domains that you usually don’t have access to. When you do, you can use that domain’s features until you finish another respite.\n\nVirtue remains until you spend it.",
+							"type": "Domain",
+							"data": {
+								"characteristic": "Presence",
+								"levels": [
+									1,
+									4,
+									7
+								],
+								"count": 1,
+								"selectAt": "play",
+								"selected": []
 							}
 						},
 						{
@@ -11323,7 +11342,8 @@
 								},
 								"minLevel": 1,
 								"count": 1,
-								"selectedIDs": []
+								"selectedIDs": [],
+								"maxLevel": 1
 							}
 						}
 					]
@@ -11361,9 +11381,10 @@
 									"fromSelectedSubclassLevels": false,
 									"fromUnselectedSubclassLevels": false
 								},
-								"minLevel": 2,
+								"minLevel": 1,
 								"count": 1,
-								"selectedIDs": []
+								"selectedIDs": [],
+								"maxLevel": 2
 							}
 						}
 					]
@@ -11434,19 +11455,6 @@
 											"type": "Characteristic Bonus",
 											"data": {
 												"characteristic": "Agility",
-												"value": 1
-											}
-										},
-										"value": 1
-									},
-									{
-										"feature": {
-											"id": "d6b2d7a2-f107-4285-9eff-423c0990dedc",
-											"name": "Reason",
-											"description": "",
-											"type": "Characteristic Bonus",
-											"data": {
-												"characteristic": "Reason",
 												"value": 1
 											}
 										},
@@ -11559,7 +11567,8 @@
 								},
 								"minLevel": 5,
 								"count": 1,
-								"selectedIDs": []
+								"selectedIDs": [],
+								"maxLevel": 5
 							}
 						}
 					]
@@ -11604,9 +11613,10 @@
 									"fromSelectedSubclassLevels": false,
 									"fromUnselectedSubclassLevels": false
 								},
-								"minLevel": 6,
+								"minLevel": 5,
 								"count": 1,
-								"selectedIDs": []
+								"selectedIDs": [],
+								"maxLevel": 6
 							}
 						}
 					]
@@ -11739,7 +11749,8 @@
 								},
 								"minLevel": 8,
 								"count": 1,
-								"selectedIDs": []
+								"selectedIDs": [],
+								"maxLevel": 8
 							}
 						}
 					]
@@ -11769,9 +11780,10 @@
 									"fromSelectedSubclassLevels": false,
 									"fromUnselectedSubclassLevels": false
 								},
-								"minLevel": 9,
+								"minLevel": 8,
 								"count": 1,
-								"selectedIDs": []
+								"selectedIDs": [],
+								"maxLevel": 9
 							}
 						}
 					]
@@ -39636,11 +39648,27 @@
 													}
 												},
 												{
-													"id": "beastheart-companion-2-5",
-													"name": "Strong Like Wampa",
+													"id": "beastheart-companion-2-5-controller",
+													"name": "Strong Like Wampa (for controller)",
 													"description": "You gain a +1 bonus to your stability.",
-													"type": "Text",
-													"data": null
+													"type": "For Controller",
+													"data": {
+														"feature": {
+															"id": "beastheart-companion-2-5",
+															"name": "Strong Like Wampa",
+															"description": "You gain a +1 bonus to your stability.",
+															"type": "Bonus",
+															"data": {
+																"field": "Stability",
+																"value": 1,
+																"valueFromController": null,
+																"valueCharacteristics": [],
+																"valueCharacteristicMultiplier": 1,
+																"valuePerLevel": 0,
+																"valuePerEchelon": 0
+															}
+														}
+													}
 												}
 											],
 											"withCaptain": "",
@@ -41608,11 +41636,32 @@
 													}
 												},
 												{
-													"id": "beastheart-companion-8-6",
-													"name": "Ash Pact",
+													"id": "beastheart-companion-8-6-controller",
+													"name": "Ash Pact (for controller)",
 													"description": "You have fire immunity equal to the ash-hound’s fire immunity.",
-													"type": "Text",
-													"data": null
+													"type": "For Controller",
+													"data": {
+														"feature": {
+															"id": "beastheart-companion-8-6",
+															"name": "Ash Pact",
+															"description": "You have fire immunity equal to the ash-hound’s fire immunity.",
+															"type": "Damage Modifier",
+															"data": {
+																"modifiers": [
+																	{
+																		"damageType": "Fire",
+																		"type": "Immunity",
+																		"value": 3,
+																		"valueFromController": null,
+																		"valueCharacteristics": [],
+																		"valueCharacteristicMultiplier": 1,
+																		"valuePerLevel": 0,
+																		"valuePerEchelon": 0
+																	}
+																]
+															}
+														}
+													}
 												}
 											],
 											"withCaptain": "",
@@ -59260,17 +59309,14 @@
 					"description": "You know one extant language of your choice.",
 					"type": "Language Choice",
 					"data": {
-						"options": [
-							"Common"
-						],
+						"options": [],
 						"count": 1,
 						"selectAt": "build",
 						"selected": [],
 						"allowedTypes": [
 							"Common",
 							"Regional",
-							"Cultural",
-							"Dead"
+							"Cultural"
 						]
 					}
 				},
@@ -59948,16 +59994,11 @@
 					"description": "You know one dead language of your choice.",
 					"type": "Language Choice",
 					"data": {
-						"options": [
-							"Dead"
-						],
+						"options": [],
 						"count": 1,
 						"selectAt": "build",
 						"selected": [],
 						"allowedTypes": [
-							"Common",
-							"Regional",
-							"Cultural",
 							"Dead"
 						]
 					}
@@ -60995,6 +61036,25 @@
 					"description": "At the start of each day, roll a d6. On a 1–4, you control your body. On a 5–6, the spirit does. Alternatively, if you and the spirit are on good terms, you can choose each day who is in control. Choose three of your skills. You can use those skills only while you are in control of your body. Then choose three new skills, which you have and can use only while your spirit is in control.",
 					"type": "Text",
 					"data": null
+				},
+				{
+					"id": "c8bf2be5-9218-4a31-ab7b-aea7bb707692",
+					"name": "Spirit Skills",
+					"description": "Choose three new skills, which you have and can use only while your spirit is in control.",
+					"type": "Skill Choice",
+					"data": {
+						"options": [],
+						"listOptions": [
+							"Crafting",
+							"Exploration",
+							"Interpersonal",
+							"Intrigue",
+							"Lore"
+						],
+						"count": 3,
+						"selectAt": "build",
+						"selected": []
+					}
 				}
 			]
 		},
@@ -67382,7 +67442,7 @@
 				"itemPrerequisites": "The tusk of a feral alien beast",
 				"source": "Texts or lore in Shyriiwook",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -67792,7 +67852,7 @@
 				"itemPrerequisites": "Slime from an alien ooze",
 				"source": "Texts or lore in Klatooinese",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -67850,7 +67910,7 @@
 				"itemPrerequisites": "Ashes or other leavings from a natural disaster",
 				"source": "Texts or lore in Ancient Krayt-lore, as preserved in Tusken oral tradition",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -67879,7 +67939,7 @@
 				"itemPrerequisites": "A lead slug that felled a Talz",
 				"source": "Texts or lore in Taung",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -68170,7 +68230,7 @@
 				"itemPrerequisites": "A singing quartz crystal",
 				"source": "Texts or lore in Ancient Krayt-lore, as preserved in Tusken oral tradition",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -68199,7 +68259,7 @@
 				"itemPrerequisites": "An inch-long needle carved from a diamond",
 				"source": "Texts or lore in Galactic Basic Standard",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -68399,7 +68459,7 @@
 				"itemPrerequisites": "The brain of a psionic creature",
 				"source": "Texts or lore in Huttese",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -68532,7 +68592,7 @@
 				"itemPrerequisites": "Three skulls from the same multi-headed alien predator",
 				"source": "Texts or lore in Huttese",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -68653,7 +68713,7 @@
 				"itemPrerequisites": "An alien raptor’s beak",
 				"source": "Texts or lore in Klatooinese",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -68682,7 +68742,7 @@
 				"itemPrerequisites": "A still-warm piece of a meteorite",
 				"source": "Texts or lore in Rakatan",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -69105,7 +69165,7 @@
 				"itemPrerequisites": "The wing of a Diathim",
 				"source": "Texts or lore in Ardennian",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -69234,7 +69294,7 @@
 				"itemPrerequisites": "Obsidian from an active volcano",
 				"source": "Texts or lore in Zabraki",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -69263,7 +69323,7 @@
 				"itemPrerequisites": "A Talz’s fingernail, hardened to stone",
 				"source": "Texts or lore in Taung",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -69325,7 +69385,7 @@
 				"itemPrerequisites": "A dark-side schemer’s hairpin",
 				"source": "Texts or lore in Huttese",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -69409,7 +69469,7 @@
 				"itemPrerequisites": "Slow-acting poison refined from rare fungi",
 				"source": "Texts or lore in Aqualish",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -69609,7 +69669,7 @@
 				"itemPrerequisites": "A still-growing bonsai tree at least 30 years old",
 				"source": "Texts or lore in Ancient Krayt-lore, as preserved in Tusken oral tradition",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -69869,7 +69929,7 @@
 				"itemPrerequisites": "A metallic Krayt Dragon’s horn",
 				"source": "Texts or lore in Tognath",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -69923,7 +69983,7 @@
 				"itemPrerequisites": "A Geonosian’s barbed claw",
 				"source": "Texts or lore in Huttese",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -70010,7 +70070,7 @@
 				"itemPrerequisites": "The command core from a hyperspace relay gate",
 				"source": "Texts or lore in Ardennian",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -70178,7 +70238,7 @@
 				"itemPrerequisites": "A sealed geode containing explosive gas",
 				"source": "Texts or lore in Zabraki",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -70207,7 +70267,7 @@
 				"itemPrerequisites": "A scale from a Sarlacc",
 				"source": "Texts or lore in Taung",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -70380,7 +70440,7 @@
 				"itemPrerequisites": "A venom gland from a mature Krayt Dragon",
 				"source": "Texts or lore in Aqualish",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -70467,7 +70527,7 @@
 				"itemPrerequisites": "Black durasteel salvaged from a wrecked blood-cult war droid",
 				"source": "Texts or lore in Sith (Old Tongue)",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -70525,7 +70585,7 @@
 				"itemPrerequisites": "The frontal lobe of a Geonosian Hive Queen",
 				"source": "Texts or lore in Huttese",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -70554,7 +70614,7 @@
 				"itemPrerequisites": "A live flower that blooms only once a decade",
 				"source": "Texts or lore in Ancient Krayt-lore, as preserved in Tusken oral tradition",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -70806,7 +70866,7 @@
 				"itemPrerequisites": "Heartwood from a two-century-old tree",
 				"source": "Texts or lore in Tognath",
 				"characteristic": [
-					"Might",
+					"Agility",
 					"Reason",
 					"Intuition"
 				],
@@ -71261,7 +71321,7 @@
 				"isCustom": false,
 				"progress": null
 			},
-			"effect": "As a maneuver, you throw this canister up to 5 squares. It ruptures on impact, releasing a 4 cube of toxic fog. The fog dissipates after 10 minutes or if a strong gust of wind created by a storm or magic passes through the area.\n\nFilled with a green or putrid yellow gas, the canister spreads a choking, foul-smelling mist when ruptured. Each creature who enters the cloud for the first time in a combat round or starts their turn there takes 5 poison damage. Additionally, any creature is weakened while in the fog.",
+			"effect": "As a maneuver, you throw this canister up to 5 squares. It ruptures on impact, releasing a 4 cube of toxic fog.\n\nFilled with a green or putrid yellow gas, the canister spreads a choking, foul-smelling mist when ruptured.\n\nEach creature who enters the cloud for the first time in a combat round or starts their turn there takes 5 poison damage. Additionally, any creature is weakened while in the fog.\n\nThe fog dissipates after 10 minutes or if a strong gust of wind created by a storm or magic passes through the area.",
 			"featuresByLevel": [
 				{
 					"level": 1,
@@ -71340,7 +71400,7 @@
 				"isCustom": false,
 				"progress": null
 			},
-			"effect": "As a maneuver, you throw this canister up to 5 squares. It ruptures on impact, releasing a 4 cube of thick smoke. The smoke dissipates after 10 minutes or if a strong gust of wind created by a storm or magic passes through the area.",
+			"effect": "As a maneuver, you throw this canister up to 5 squares. It ruptures on impact, releasing a 4 cube of thick smoke.\n\nThe smoke dissipates after 10 minutes or if a strong gust of wind created by a storm or magic passes through the area.",
 			"featuresByLevel": [
 				{
 					"level": 1,
@@ -71460,7 +71520,7 @@
 				"isCustom": false,
 				"progress": null
 			},
-			"effect": "As a maneuver, you throw this canister up to 5 squares. It ruptures on impact, releasing a 4 cube of crackling static discharge. The field dissipates after 10 minutes or if a strong gust of wind created by a storm or magic passes through the area.\n\nSmall arcs of electricity crackle around the canister's contents, which discharge into a 3 cube of arcing current when ruptured. Each creature who enters the field for the first time in a combat round or starts their turn there takes 5 lightning damage. Additionally, any creature is slowed while in the field.",
+			"effect": "As a maneuver, you throw this canister up to 5 squares. It ruptures on impact.\n\nSmall arcs of electricity crackle around the canister's contents, which discharge into a 3 cube of arcing current when ruptured.\n\nEach creature who enters the field for the first time in a combat round or starts their turn there takes 5 lightning damage. Additionally, any creature is slowed while in the field.\n\nThe field dissipates after 10 minutes or if a strong gust of wind created by a storm or magic passes through the area.",
 			"featuresByLevel": [
 				{
 					"level": 1,
@@ -75414,16 +75474,9 @@
 					"level": 9,
 					"features": [
 						{
-							"id": "9403a8e8-ea4b-406b-a124-b03146b33c96",
-							"name": "",
-							"description": "The weapon's extra psychic damage increases to 3. Additionally, if you kill a creature using the weapon, you can use a maneuver to move up to your speed and make either a signature strike or a melee free strike.",
-							"type": "Text",
-							"data": null
-						},
-						{
 							"id": "901116d3-eb67-4e2b-aec9-85395a21def6",
 							"name": "9th",
-							"description": "Or you can move up to you speed and make either a signature ability strike or a melee free strike.",
+							"description": "You can move up to your speed and make either a signature ability strike or a melee free strike.",
 							"type": "Package Content",
 							"data": {
 								"tag": "item-wetwork-tag"
@@ -80090,7 +80143,605 @@
 			]
 		}
 	],
-	"monsterGroups": [],
+	"monsterGroups": [
+		{
+			"id": "sw-monster-group-retainers",
+			"name": "Retainers",
+			"description": "Followers who fight alongside the heroes and gain levels with their mentor.",
+			"picture": null,
+			"information": [],
+			"malice": [],
+			"monsters": [
+				{
+					"id": "sw-retainer-at-ct",
+					"name": "All Terrain Cargo Transport (AT-CT)",
+					"description": "A two-legged Sith loader walker that hauls crates and prisoners over ground that wheels and repulsors can’t cross. Its clamping arm lifts cargo and captives with the same indifference, and a cupola on its back carries a crew of three. Troopers call it the \"eighty-C-T\", and still wonder where the other seventy-seven are meant to sit.",
+					"picture": null,
+					"level": 1,
+					"role": {
+						"type": "Mount",
+						"organization": "Retainer"
+					},
+					"keywords": [
+						"Construct"
+					],
+					"encounterValue": 0,
+					"size": {
+						"value": 3,
+						"mod": ""
+					},
+					"speed": {
+						"value": 8,
+						"modes": [
+							"climb"
+						]
+					},
+					"stamina": 21,
+					"stability": 2,
+					"freeStrikeDamage": 4,
+					"freeStrikeType": "Damage",
+					"characteristics": [
+						{
+							"characteristic": "Might",
+							"value": 2
+						},
+						{
+							"characteristic": "Agility",
+							"value": 0
+						},
+						{
+							"characteristic": "Reason",
+							"value": -2
+						},
+						{
+							"characteristic": "Intuition",
+							"value": 0
+						},
+						{
+							"characteristic": "Presence",
+							"value": -2
+						}
+					],
+					"features": [
+						{
+							"id": "sw-retainer-at-ct-feature-1",
+							"name": "Grasping Claws",
+							"description": "",
+							"type": "Ability",
+							"data": {
+								"ability": {
+									"id": "sw-retainer-at-ct-feature-1",
+									"name": "Grasping Claws",
+									"description": "",
+									"type": {
+										"usage": "Main Action",
+										"free": false,
+										"trigger": "",
+										"time": "",
+										"qualifiers": [],
+										"freeStrike": false
+									},
+									"keywords": [
+										"Charge",
+										"Melee",
+										"Strike",
+										"Weapon"
+									],
+									"distance": [
+										{
+											"type": "Melee",
+											"value": 2,
+											"value2": 0,
+											"within": 0,
+											"special": "",
+											"qualifier": ""
+										}
+									],
+									"target": "One creature or object",
+									"cost": "signature",
+									"repeatable": false,
+									"minLevel": 1,
+									"sections": [
+										{
+											"type": "roll",
+											"roll": {
+												"characteristic": [
+													"Might",
+													"Agility",
+													"Reason",
+													"Intuition",
+													"Presence"
+												],
+												"bonus": 0,
+												"tier1": "6 damage",
+												"tier2": "8 damage",
+												"tier3": "12 damage; M<2 restrained (save ends)"
+											}
+										},
+										{
+											"type": "text",
+											"text": "A target already restrained or restrained by this ability is pulled up to 3 squares. A target restrained by the AT-CT or an ally can be force moved by this ability. This forced movement doesn’t end the restrained condition unless the Director determines otherwise."
+										}
+									]
+								}
+							}
+						},
+						{
+							"id": "sw-retainer-at-ct-feature-2",
+							"name": "Cupola",
+							"description": "While riding the AT-CT, three size 1 allies can occupy the same space. Creatures riding the AT-CT have cover.",
+							"type": "Text",
+							"data": null
+						},
+						{
+							"id": "sw-retainer-at-ct-feature-3",
+							"name": "Mobile Prison Harness",
+							"description": "Any restrained or slowed creature who comes adjacent to the AT-CT is automatically restrained (save ends) and takes a bane on power rolls. A creature restrained this way moves with the AT-CT.",
+							"type": "Text",
+							"data": null
+						}
+					],
+					"withCaptain": "",
+					"retainer": {
+						"level": 1,
+						"featuresByLevel": [
+							{
+								"level": 2,
+								"feature": {
+									"id": "retainer-2",
+									"name": "Level 2 Characteristic Increase",
+									"description": "",
+									"type": "Choice",
+									"data": {
+										"options": [
+											{
+												"feature": {
+													"id": "retainer-2-Agility",
+													"name": "Agility",
+													"description": "",
+													"type": "Characteristic Bonus",
+													"data": {
+														"characteristic": "Agility",
+														"value": 1
+													}
+												},
+												"value": 1
+											},
+											{
+												"feature": {
+													"id": "retainer-2-Reason",
+													"name": "Reason",
+													"description": "",
+													"type": "Characteristic Bonus",
+													"data": {
+														"characteristic": "Reason",
+														"value": 1
+													}
+												},
+												"value": 1
+											},
+											{
+												"feature": {
+													"id": "retainer-2-Intuition",
+													"name": "Intuition",
+													"description": "",
+													"type": "Characteristic Bonus",
+													"data": {
+														"characteristic": "Intuition",
+														"value": 1
+													}
+												},
+												"value": 1
+											},
+											{
+												"feature": {
+													"id": "retainer-2-Presence",
+													"name": "Presence",
+													"description": "",
+													"type": "Characteristic Bonus",
+													"data": {
+														"characteristic": "Presence",
+														"value": 1
+													}
+												},
+												"value": 1
+											}
+										],
+										"count": 1,
+										"selectAt": "build",
+										"selected": []
+									}
+								}
+							},
+							{
+								"level": 4,
+								"feature": {
+									"id": "retainer-4",
+									"name": "Level 4 Choice",
+									"description": "",
+									"type": "Choice",
+									"data": {
+										"options": [
+											{
+												"feature": {
+													"id": "retainer-mount-4",
+													"name": "Cavalry Charge",
+													"description": "",
+													"type": "Ability",
+													"data": {
+														"ability": {
+															"id": "retainer-mount-4",
+															"name": "Cavalry Charge",
+															"description": "",
+															"type": {
+																"usage": "Main Action",
+																"free": false,
+																"trigger": "",
+																"time": "",
+																"qualifiers": [
+																	"encounter"
+																],
+																"freeStrike": false
+															},
+															"keywords": [
+																"Charge",
+																"Melee",
+																"Strike",
+																"Weapon"
+															],
+															"distance": [
+																{
+																	"type": "Melee",
+																	"value": 1,
+																	"value2": 0,
+																	"within": 0,
+																	"special": "",
+																	"qualifier": ""
+																}
+															],
+															"target": "One enemy",
+															"cost": 0,
+															"repeatable": false,
+															"minLevel": 1,
+															"sections": [
+																{
+																	"type": "roll",
+																	"roll": {
+																		"characteristic": [
+																			"Might",
+																			"Agility",
+																			"Reason",
+																			"Intuition",
+																			"Presence"
+																		],
+																		"bonus": 0,
+																		"tier1": "6 damage",
+																		"tier2": "8 damage",
+																		"tier3": "11 damage"
+																	}
+																},
+																{
+																	"type": "text",
+																	"text": "If this ability is used as part of the Charge action, the mount’s rider can use a free triggered action to make a melee free strike against the same target."
+																}
+															]
+														}
+													}
+												},
+												"value": 1
+											}
+										],
+										"count": 1,
+										"selectAt": "build",
+										"selected": []
+									}
+								}
+							},
+							{
+								"level": 5,
+								"feature": {
+									"id": "retainer-5",
+									"name": "Level 5 Characteristic Increase",
+									"description": "",
+									"type": "Multiple Features",
+									"data": {
+										"features": [
+											{
+												"id": "retainer-5-Might",
+												"name": "Might",
+												"description": "",
+												"type": "Characteristic Bonus",
+												"data": {
+													"characteristic": "Might",
+													"value": 1
+												}
+											},
+											{
+												"id": "retainer-5-Agility",
+												"name": "Agility",
+												"description": "",
+												"type": "Characteristic Bonus",
+												"data": {
+													"characteristic": "Agility",
+													"value": 1
+												}
+											},
+											{
+												"id": "retainer-5-Reason",
+												"name": "Reason",
+												"description": "",
+												"type": "Characteristic Bonus",
+												"data": {
+													"characteristic": "Reason",
+													"value": 1
+												}
+											},
+											{
+												"id": "retainer-5-Intuition",
+												"name": "Intuition",
+												"description": "",
+												"type": "Characteristic Bonus",
+												"data": {
+													"characteristic": "Intuition",
+													"value": 1
+												}
+											},
+											{
+												"id": "retainer-5-Presence",
+												"name": "Presence",
+												"description": "",
+												"type": "Characteristic Bonus",
+												"data": {
+													"characteristic": "Presence",
+													"value": 1
+												}
+											}
+										]
+									}
+								}
+							},
+							{
+								"level": 7,
+								"feature": {
+									"id": "retainer-7",
+									"name": "Level 7 Choice",
+									"description": "",
+									"type": "Choice",
+									"data": {
+										"options": [
+											{
+												"feature": {
+													"id": "retainer-mount-7",
+													"name": "Giddyup!",
+													"description": "",
+													"type": "Ability",
+													"data": {
+														"ability": {
+															"id": "retainer-mount-7",
+															"name": "Giddyup!",
+															"description": "",
+															"type": {
+																"usage": "Move Action",
+																"free": false,
+																"trigger": "",
+																"time": "",
+																"qualifiers": [
+																	"encounter"
+																],
+																"freeStrike": false
+															},
+															"keywords": [],
+															"distance": [
+																{
+																	"type": "Ranged",
+																	"value": 5,
+																	"value2": 0,
+																	"within": 0,
+																	"special": "",
+																	"qualifier": ""
+																}
+															],
+															"target": "Self",
+															"cost": 0,
+															"repeatable": false,
+															"minLevel": 1,
+															"sections": [
+																{
+																	"type": "text",
+																	"text": "The mount shifts twice their speed. They can jump as part of this movement."
+																}
+															]
+														}
+													}
+												},
+												"value": 1
+											}
+										],
+										"count": 1,
+										"selectAt": "build",
+										"selected": []
+									}
+								}
+							},
+							{
+								"level": 8,
+								"feature": {
+									"id": "retainer-8",
+									"name": "Level 8 Characteristic Increase",
+									"description": "",
+									"type": "Choice",
+									"data": {
+										"options": [
+											{
+												"feature": {
+													"id": "retainer-8-Might",
+													"name": "Might",
+													"description": "",
+													"type": "Characteristic Bonus",
+													"data": {
+														"characteristic": "Might",
+														"value": 1
+													}
+												},
+												"value": 1
+											},
+											{
+												"feature": {
+													"id": "retainer-8-Agility",
+													"name": "Agility",
+													"description": "",
+													"type": "Characteristic Bonus",
+													"data": {
+														"characteristic": "Agility",
+														"value": 1
+													}
+												},
+												"value": 1
+											},
+											{
+												"feature": {
+													"id": "retainer-8-Reason",
+													"name": "Reason",
+													"description": "",
+													"type": "Characteristic Bonus",
+													"data": {
+														"characteristic": "Reason",
+														"value": 1
+													}
+												},
+												"value": 1
+											},
+											{
+												"feature": {
+													"id": "retainer-8-Intuition",
+													"name": "Intuition",
+													"description": "",
+													"type": "Characteristic Bonus",
+													"data": {
+														"characteristic": "Intuition",
+														"value": 1
+													}
+												},
+												"value": 1
+											},
+											{
+												"feature": {
+													"id": "retainer-8-Presence",
+													"name": "Presence",
+													"description": "",
+													"type": "Characteristic Bonus",
+													"data": {
+														"characteristic": "Presence",
+														"value": 1
+													}
+												},
+												"value": 1
+											}
+										],
+										"count": 1,
+										"selectAt": "build",
+										"selected": []
+									}
+								}
+							},
+							{
+								"level": 10,
+								"feature": {
+									"id": "retainer-10",
+									"name": "Level 10 Choice",
+									"description": "",
+									"type": "Choice",
+									"data": {
+										"options": [
+											{
+												"feature": {
+													"id": "retainer-mount-10",
+													"name": "Rearing Trample",
+													"description": "",
+													"type": "Ability",
+													"data": {
+														"ability": {
+															"id": "retainer-mount-10",
+															"name": "Rearing Trample",
+															"description": "",
+															"type": {
+																"usage": "Main Action",
+																"free": false,
+																"trigger": "",
+																"time": "",
+																"qualifiers": [
+																	"encounter"
+																],
+																"freeStrike": false
+															},
+															"keywords": [
+																"Area",
+																"Weapon"
+															],
+															"distance": [
+																{
+																	"type": "Burst",
+																	"value": 1,
+																	"value2": 0,
+																	"within": 0,
+																	"special": "",
+																	"qualifier": ""
+																}
+															],
+															"target": "Each enemy in the area",
+															"cost": 0,
+															"repeatable": false,
+															"minLevel": 1,
+															"sections": [
+																{
+																	"type": "roll",
+																	"roll": {
+																		"characteristic": [
+																			"Might",
+																			"Agility",
+																			"Reason",
+																			"Intuition",
+																			"Presence"
+																		],
+																		"bonus": 0,
+																		"tier1": "10 damage; M < [weak] prone",
+																		"tier2": "15 damage; M < [average] prone",
+																		"tier3": "21 damage; M < [strong] prone"
+																	}
+																},
+																{
+																	"type": "text",
+																	"text": "A target knocked prone this way or who is already prone takes an extra 5 damage"
+																}
+															]
+														}
+													}
+												},
+												"value": 1
+											}
+										],
+										"count": 1,
+										"selectAt": "build",
+										"selected": []
+									}
+								}
+							}
+						]
+					},
+					"state": {
+						"staminaDamage": 0,
+						"staminaTemp": 0,
+						"recoveriesUsed": 0,
+						"conditions": [],
+						"reactionUsed": false,
+						"hidden": false,
+						"defeated": false
+					}
+				}
+			],
+			"addOns": []
+		}
+	],
 	"montages": [],
 	"negotiations": [],
 	"perks": [

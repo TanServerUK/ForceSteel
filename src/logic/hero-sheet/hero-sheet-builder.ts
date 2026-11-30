@@ -190,13 +190,14 @@ export class HeroSheetBuilder {
 			sheet.modifierStability = HeroLogic.getBonusFromModifier(hero, k => k.stability);
 			sheet.modifierStamina = HeroLogic.getBonusFromModifier(hero, k => k.stamina);
 
-			const kitDmg = HeroLogic.getKitDamageBonuses(hero);
-			sheet.modifierMeleeDamageT1 = kitDmg.find(x => x.type === 'melee')?.tier1;
-			sheet.modifierMeleeDamageT2 = kitDmg.find(x => x.type === 'melee')?.tier2;
-			sheet.modifierMeleeDamageT3 = kitDmg.find(x => x.type === 'melee')?.tier3;
-			sheet.modifierRangedDamageT1 = kitDmg.find(x => x.type === 'ranged')?.tier1;
-			sheet.modifierRangedDamageT2 = kitDmg.find(x => x.type === 'ranged')?.tier2;
-			sheet.modifierRangedDamageT3 = kitDmg.find(x => x.type === 'ranged')?.tier3;
+			const meleeDamage = HeroLogic.getKitDamageBonus(hero, 'melee');
+			sheet.modifierMeleeDamageT1 = meleeDamage?.tier1;
+			sheet.modifierMeleeDamageT2 = meleeDamage?.tier2;
+			sheet.modifierMeleeDamageT3 = meleeDamage?.tier3;
+			const rangedDamage = HeroLogic.getKitDamageBonus(hero, 'ranged');
+			sheet.modifierRangedDamageT1 = rangedDamage?.tier1;
+			sheet.modifierRangedDamageT2 = rangedDamage?.tier2;
+			sheet.modifierRangedDamageT3 = rangedDamage?.tier3;
 
 			const kitFeatures = FeatureLogic.simplifyFeatures(
 				kits.flatMap(k => k.features
@@ -457,6 +458,7 @@ export class HeroSheetBuilder {
 			.map(f => f.feature.id));
 
 		sheet.projects = hero.state.projects.map(p => this.buildProjectSheet(p, hero));
+		sheet.projectPoints = HeroLogic.getProjectPoints(hero);
 
 		// #region Abilities
 		const abilities = HeroLogic.getAbilities(hero, sourcebooks, []).map(a => a.ability);
@@ -552,15 +554,24 @@ export class HeroSheetBuilder {
 			drawbacks: []
 		};
 
-		const complicationFeatures = ClassicSheetLogic.flattenMultiples(complication.features).filter(ClassicSheetLogic.hasContent);
+		// Multiples are opened up so their contents are listed (see ClassicSheetLogic.flattenMultiples), but a feature
+		// inside a drawback is part of that drawback, whatever it's called - so it's sorted along with its parent,
+		// rather than on its own name
+		const benefits: Feature[] = [];
+		const drawbacks: Feature[] = [];
+		const add = (f: Feature, inDrawback: boolean) => {
+			const isDrawback = inDrawback || ClassicSheetLogic.isFeatureDrawback(f);
+			if (ClassicSheetLogic.hasContent(f)) {
+				(isDrawback ? drawbacks : benefits).push(this.stripDuplicateComplicationName(complication.name, f));
+			}
+			if (f.type === FeatureType.Multiple) {
+				f.data.features.forEach(child => add(child, isDrawback));
+			}
+		};
+		complication.features.forEach(f => add(f, false));
 
-		const drawbacks = complicationFeatures.filter(ClassicSheetLogic.isFeatureDrawback)
-			.map(f => this.stripDuplicateComplicationName(complication.name, f));
-		sheet.drawbacks = drawbacks;
-
-		const benefits = complicationFeatures.filter(f => !ClassicSheetLogic.isFeatureDrawback(f))
-			.map(f => this.stripDuplicateComplicationName(complication.name, f));
-		sheet.benefits = benefits;
+		sheet.benefits = Collections.distinct(benefits, f => f.id);
+		sheet.drawbacks = Collections.distinct(drawbacks, f => f.id);
 
 		return sheet;
 	};

@@ -62,6 +62,7 @@ export const AppRoutes = (props: Props) => {
 		deleteHero,
 		saveHero,
 		importHero,
+		importHeroes,
 		copyHero,
 		exportHeroData,
 		exportHeroImage,
@@ -71,6 +72,7 @@ export const AppRoutes = (props: Props) => {
 		addSquad,
 		removeSquad,
 		addMonsterToSquad,
+		removeMonsterFromSquad,
 		setControlledMonsterDefeated,
 		setControlledMonsterHidden,
 		selectControlledMonster,
@@ -135,6 +137,7 @@ export const AppRoutes = (props: Props) => {
 									params={footerParams}
 									addHero={newHero}
 									importHero={importHero}
+									importHeroes={importHeroes}
 									showParty={onShowParty}
 									onActiveChanged={persistHero}
 									onOrderChanged={heroes => heroes.forEach(persistHero)}
@@ -173,6 +176,7 @@ export const AppRoutes = (props: Props) => {
 									onAddSquad={addSquad}
 									onRemoveSquad={removeSquad}
 									onAddMonsterToSquad={addMonsterToSquad}
+									onRemoveMonsterFromSquad={removeMonsterFromSquad}
 									onSelectControlledMonster={selectControlledMonster}
 									onSelectControlledSquad={selectControlledSquad}
 									onSetControlledMonsterDefeated={setControlledMonsterDefeated}

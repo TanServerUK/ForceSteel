@@ -37,6 +37,8 @@ export interface Hero {
 	features: Feature[];
 	state: HeroState;
 	abilityCustomizations: AbilityCustomization[];
+	selectedMeleeDamageBonus: string | null;
+	selectedRangedDamageBonus: string | null;
 	isActive: boolean;
 	// Position in the hero list (and dashboard) the user dragged the hero to; unset means "after the rest"
 	sortOrder?: number;
@@ -57,4 +59,4 @@ export interface HeroOverview {
 	isActive: boolean;
 }
 
-export type HeroEditTab = 'start' | 'ancestry' | 'culture' | 'career' | 'class' | 'complication' | 'details';
+export type HeroEditTab = 'start' | 'ancestry' | 'culture' | 'career' | 'class' | 'complication' | 'selections' | 'details';
