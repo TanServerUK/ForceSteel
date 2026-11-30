@@ -37,6 +37,8 @@ export interface Hero {
 	features: Feature[];
 	state: HeroState;
 	abilityCustomizations: AbilityCustomization[];
+	selectedMeleeDamageBonus: string | null;
+	selectedRangedDamageBonus: string | null;
 	isActive: boolean;
 }
 
@@ -55,4 +57,4 @@ export interface HeroOverview {
 	isActive: boolean;
 }
 
-export type HeroEditTab = 'start' | 'ancestry' | 'culture' | 'career' | 'class' | 'complication' | 'details';
+export type HeroEditTab = 'start' | 'ancestry' | 'culture' | 'career' | 'class' | 'complication' | 'selections' | 'details';

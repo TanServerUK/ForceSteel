@@ -1,6 +1,8 @@
 import { afterEach, assert, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { Ability } from '@/models/ability';
 import { AbilityData } from '@/data/ability-data';
+import { AbilityDistanceType } from '@/enums/ability-distance-type';
+import { AbilityKeyword } from '@/enums/ability-keyword';
 import { AbilityLogic } from '@/logic/ability-logic';
 import { Characteristic } from '@/enums/characteristic';
 import { CreatureLogic } from '@/logic/creature-logic';
@@ -154,7 +156,29 @@ describe('getTextEffect', () => {
 	});
 
 	test.each([
+		[ 'Regain 5 + HC', 'Regain 9' ],
+		[ 'Regain 5 + 2HC', 'Regain 13' ],
+		[ 'Regain 2d6 + HC', 'Regain 2d6 + 4' ]
+	])('should use the highest characteristic for HC (%s)', (text, expected) => {
+		HeroLogic.getCharacteristic = vi.fn().mockImplementation((_hero: Hero, characteristic: Characteristic) => {
+			return characteristic === Characteristic.Reason ? 4 : 1;
+		});
+		const hero = {} as Hero;
+
+		expect(AbilityLogic.getTextEffect(text, hero)).toBe(expected);
+	});
+
+	// A hero whose characteristic is low enough has a negative potency, which still has to be shown as a potency
+	test('should format a negative hero potency as a potency', () => {
+		HeroLogic.getPotency = vi.fn().mockReturnValue(-2);
+		const hero = {} as Hero;
+
+		expect(AbilityLogic.getTextEffect('4 damage; A < weak, bleeding (save ends)', hero)).toBe('4 damage; `A < -2` **bleeding** (save ends)');
+	});
+
+	test.each([
 		[ 'A<0 restrained (save ends)', '`A<0` **restrained** (save ends)' ],
+		[ 'A < -2, bleeding (save ends)', '`A < -2` **bleeding** (save ends)' ],
 		[ 'the target is dazed and slowed (save ends)', 'the target is **dazed** and **slowed** (save ends)' ],
 		[ 'the target takes 3 fire damage', 'the target takes 3 fire damage' ]
 	])('should bold known condition names (%s)', (text, expected) => {
@@ -185,7 +209,7 @@ describe('getTierEffect', () => {
 
 	beforeEach(() => {
 		HeroLogic.getFeatures = vi.fn().mockReturnValue([]);
-		HeroLogic.getKitDamageBonuses = vi.fn().mockReturnValue([]);
+		HeroLogic.getKitDamageBonus = vi.fn().mockReturnValue(null);
 		HeroLogic.getFeatureDamageBonuses = vi.fn().mockReturnValue([]);
 		HeroLogic.getRolledDamageBonus = vi.fn().mockReturnValue(0);
 		HeroLogic.getCharacteristic = vi.fn().mockReturnValue(3);
@@ -203,6 +227,33 @@ describe('getTierEffect', () => {
 		[ '5 + 2×Might damage', '11 damage' ]
 	])('should apply a per-tier characteristic multiplier (%s)', (text, expected) => {
 		expect(AbilityLogic.getTierEffect(text, 1, ability, undefined, hero)).toBe(expected);
+	});
+
+	it('applies the selected kit bonus when several kit options are available', () => {
+		HeroLogic.getKitDamageBonus = vi.fn().mockReturnValue({ name: 'Selected', type: 'melee', tier1: 2, tier2: 3, tier3: 4 });
+
+		expect(AbilityLogic.getTierEffect('5 damage', 1, ability, undefined, hero)).toBe('7 damage');
+	});
+
+	it('waits for a melee or ranged mode before applying a kit bonus to a dual-mode ability', () => {
+		const dualAbility = {
+			...ability,
+			keywords: [ ...ability.keywords, AbilityKeyword.Ranged ]
+		};
+		HeroLogic.getKitDamageBonus = vi.fn().mockImplementation((_hero, type) => ({
+			name: type,
+			type: type,
+			tier1: type === 'melee' ? 2 : 4,
+			tier2: 0,
+			tier3: 0
+		}));
+
+		expect(AbilityLogic.getTierEffect('5 damage', 1, dualAbility, undefined, hero)).toBe('5 damage');
+		expect(HeroLogic.getKitDamageBonus).not.toHaveBeenCalled();
+		expect(AbilityLogic.getTierEffect('5 damage', 1, dualAbility, AbilityDistanceType.Melee, hero)).toBe('7 damage');
+		expect(HeroLogic.getKitDamageBonus).toHaveBeenLastCalledWith(hero, 'melee');
+		expect(AbilityLogic.getTierEffect('5 damage', 1, dualAbility, AbilityDistanceType.Ranged, hero)).toBe('9 damage');
+		expect(HeroLogic.getKitDamageBonus).toHaveBeenLastCalledWith(hero, 'ranged');
 	});
 
 	it('should still support a bare, unmultiplied characteristic reference', () => {
@@ -265,6 +316,20 @@ describe('getTierEffect', () => {
 	it('should keep the "or" in a choice of damage types', () => {
 		expect(AbilityLogic.getTierEffect('6 + I fire or lightning damage', 1, ability, undefined, hero)).toBe('9 fire or lightning damage');
 	});
+
+	test.each([
+		[ '5 + HC damage', '10 damage' ],
+		[ '5 + hc damage', '10 damage' ],
+		[ '5 + 2HC damage', '15 damage' ],
+		[ '5 + 2 x HC damage', '15 damage' ],
+		[ '5 + HC fire damage', '10 fire damage' ]
+	])('should use the highest characteristic for HC (%s)', (text, expected) => {
+		HeroLogic.getCharacteristic = vi.fn().mockImplementation((_hero: Hero, characteristic: Characteristic) => {
+			return characteristic === Characteristic.Presence ? 5 : 1;
+		});
+
+		expect(AbilityLogic.getTierEffect(text, 1, ability, undefined, hero)).toBe(expected);
+	});
 });
 
 describe('getTierEffectRetainer', () => {
@@ -313,6 +378,14 @@ describe('getTierEffectRetainer', () => {
 	it('should combine a later damage section into the damage amount with the same type', () => {
 		expect(AbilityLogic.getTierEffectRetainer('3 acid damage, 3 lightning damage; +2 lightning damage', 1, ability, retainer)).toBe('3 acid damage, 5 lightning damage');
 	});
+
+	it('should use the highest characteristic for HC', () => {
+		CreatureLogic.getCharacteristic = vi.fn().mockImplementation((_creature: Monster, characteristic: Characteristic) => {
+			return characteristic === Characteristic.Agility ? 4 : 1;
+		});
+
+		expect(AbilityLogic.getTierEffectRetainer('3 + HC damage', 1, ability, retainer)).toBe('7 damage');
+	});
 });
 
 describe('getDamageParts', () => {
@@ -340,7 +413,9 @@ describe('isDamageSection', () => {
 		[ 'The jurist halves the triggering damage', false ],
 		[ 'A creature takes damage', false ],
 		[ 'if the target is prone, an extra 2 damage', false ],
-		[ '5 + M damage and push 2', false ]
+		[ '5 + M damage and push 2', false ],
+		[ '5 + HC damage', true ],
+		[ 'HC damage', true ]
 	])('%s', (text, expected) => {
 		expect(AbilityLogic.isDamageSection(text)).toBe(expected);
 	});

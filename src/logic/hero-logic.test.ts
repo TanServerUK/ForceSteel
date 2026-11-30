@@ -25,6 +25,8 @@ import { RollModifierType } from '@/enums/roll-modifier-type';
 import { RollType } from '@/enums/roll-type';
 import { Skill } from '@/models/skill';
 import { SkillList } from '@/enums/skill-list';
+import { Sourcebook } from '@/models/sourcebook';
+import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { Summon } from '@/models/summon';
 import { TutorialMode } from '@/enums/tutorial-mode';
 import { Utils } from '@/utils/utils';
@@ -32,13 +34,16 @@ import { beastheart } from '@/data/classes/beastheart/beastheart';
 import { beastheartSourcebook } from '@/data/sourcebooks/official/beastheart';
 import { berserker } from '@/data/classes/fury/berserker';
 import { boren } from '@/data/kits/stormwight/boren';
+import { censor } from '@/data/classes/censor/censor';
 import { conduit } from '@/data/classes/conduit/conduit';
 import { core } from '@/data/sourcebooks/official/core';
 import { corven } from '@/data/kits/stormwight/corven';
+import { elementalist } from '@/data/classes/elementalist/elementalist';
 import { fury } from '@/data/classes/fury/fury';
 import { life } from '@/data/domains/life';
 import { orden } from '@/data/sourcebooks/official/orden';
 import { stormwight } from '@/data/classes/fury/stormwight';
+import { triglav } from '@/data/sourcebooks/third-party/triglav';
 import { vuken } from '@/data/kits/stormwight/vuken';
 import { war } from '@/data/domains/war';
 
@@ -517,6 +522,19 @@ describe('conditional features', () => {
 
 		const mode = features.find(f => f.type === FeatureType.MovementMode) as FeatureMovementMode;
 		expect(mode.data.mode).toBe('Fly');
+	});
+
+	it('surfaces a domain choice that is selected in play, but not one selected at build time', () => {
+		const hero = FactoryLogic.createHero();
+		hero.class = Utils.copy(censor);
+		hero.class.level = 10;
+
+		const domainChoiceIDs = HeroLogic.getConditionalFeatures(hero)
+			.map(f => f.feature)
+			.filter(f => f.type === FeatureType.Domain)
+			.map(f => f.id);
+
+		expect(domainChoiceIDs).toEqual([ 'censor-10-5b' ]);
 	});
 });
 
@@ -1086,6 +1104,56 @@ describe('getFeatureDamageBonuses - wielded treasures', () => {
 		sections: []
 	});
 
+	describe('kit damage bonus selection', () => {
+		it('defaults to the surviving bonus options and retains a valid at-will selection', () => {
+			const hero = FactoryLogic.createHero();
+			const kitFeature = FactoryLogic.feature.createKitChoice({ id: 'test-kit' });
+			const createKit = (name: string, tier1: number, tier2: number, tier3: number) => ({
+				...FactoryLogic.createKit(),
+				id: name,
+				name: name,
+				meleeDamage: { tier1: tier1, tier2: tier2, tier3: tier3 }
+			});
+			kitFeature.data.selected = [
+				createKit('Best', 2, 2, 2),
+				createKit('Dominated', 1, 1, 1),
+				createKit('Different', 0, 0, 4)
+			];
+			hero.features.push(kitFeature);
+
+			const options = HeroLogic.getKitDamageBonusOptions(hero).filter(option => option.type === 'melee');
+			expect(options.map(option => [ option.tier1, option.tier2, option.tier3 ])).toEqual([
+				[ 2, 2, 2 ],
+				[ 0, 0, 4 ]
+			]);
+
+			HeroLogic.updateKitDamageBonusSelections(hero);
+			expect(hero.selectedMeleeDamageBonus).toBe('Best');
+			expect(HeroLogic.getKitDamageBonus(hero, 'melee')).toMatchObject({ tier1: 2, tier2: 2, tier3: 2 });
+
+			hero.selectedMeleeDamageBonus = options[1].kitIDs[0];
+			HeroLogic.updateKitDamageBonusSelections(hero);
+			expect(hero.selectedMeleeDamageBonus).toBe('Different');
+			expect(HeroLogic.getKitDamageBonus(hero, 'melee')).toMatchObject({ tier1: 0, tier2: 0, tier3: 4 });
+
+			kitFeature.data.selected = kitFeature.data.selected.filter(kit => kit.id !== hero.selectedMeleeDamageBonus);
+			HeroLogic.updateKitDamageBonusSelections(hero);
+			expect(hero.selectedMeleeDamageBonus).toBe('Best');
+			expect(HeroLogic.getKitDamageBonus(hero, 'melee')).toMatchObject({ tier1: 2, tier2: 2, tier3: 2 });
+		});
+
+		it('clears selected bonuses when no kits provide them', () => {
+			const hero = FactoryLogic.createHero();
+			hero.selectedMeleeDamageBonus = 'melee-kit';
+			hero.selectedRangedDamageBonus = 'ranged-kit';
+
+			HeroLogic.updateKitDamageBonusSelections(hero);
+
+			expect(hero.selectedMeleeDamageBonus).toBeNull();
+			expect(hero.selectedRangedDamageBonus).toBeNull();
+		});
+	});
+
 	const meleeStrike = createStrike([ AbilityKeyword.Melee, AbilityKeyword.Strike, AbilityKeyword.Weapon ], [ FactoryLogic.distance.createMelee() ]);
 	const rangedStrike = createStrike([ AbilityKeyword.Ranged, AbilityKeyword.Strike, AbilityKeyword.Weapon ], [ FactoryLogic.distance.createRanged(5) ]);
 
@@ -1173,5 +1241,60 @@ describe('createRandomHero', () => {
 		};
 		heroes.forEach(rename);
 		expect(sourcebooks).toEqual(snapshot);
+	});
+
+	// Random heroes must choose class abilities the same way the hero builder lets the user choose them
+	describe('class abilities', () => {
+		// Sourcebooks offering only the given class, from the given sourcebook
+		const onlyClass = (sourcebook: Sourcebook, classID: string) => {
+			const coreCopy = Utils.copy(core);
+			coreCopy.classes = [];
+			const copy = Utils.copy(sourcebook);
+			copy.classes = copy.classes.filter(c => c.id === classID);
+			return sourcebook.id === core.id ? [ copy ] : [ coreCopy, copy ];
+		};
+
+		const createHeroes = (sourcebooks: Sourcebook[]) => {
+			vi.spyOn(Math, 'random').mockImplementation(Random.getSeededRNG('random-hero-abilities'));
+			const heroes: Hero[] = [];
+			for (let n = 0; n < 40; ++n) {
+				heroes.push(HeroLogic.createRandomHero(sourcebooks));
+			}
+			return heroes;
+		};
+
+		const getSelections = (hero: Hero) => {
+			return HeroLogic.getFeatures(hero)
+				.map(f => f.feature)
+				.filter(f => f.type === FeatureType.ClassAbility)
+				.map(f => ({
+					optionIDs: SourcebookLogic.getClassAbilityOptions(hero.class!, f.data).map(a => a.id),
+					count: f.data.count,
+					selectedIDs: f.data.selectedIDs
+				}));
+		};
+
+		it('only chooses abilities the hero builder would offer', () => {
+			// Elementalists have abilities of the same cost at levels 1 and 2, but a level 1 hero can only take the first
+			createHeroes(onlyClass(core, elementalist.id)).forEach(hero => {
+				getSelections(hero).forEach(s => {
+					expect(s.selectedIDs).toHaveLength(s.count);
+					s.selectedIDs.forEach(id => expect(s.optionIDs).toContain(id));
+				});
+
+				const ids = getSelections(hero).flatMap(s => s.selectedIDs);
+				expect(new Set(ids).size).toBe(ids.length);
+			});
+		});
+
+		it('can choose abilities from the hero\'s subclass', () => {
+			// Each vampire subclass offers abilities of its own alongside the class's
+			const vampire = triglav.classes[0];
+			const subclassAbilityIDs = vampire.subclasses.flatMap(sc => sc.abilities).map(a => a.id);
+			expect(subclassAbilityIDs.length).toBeGreaterThan(0);
+
+			const selectedIDs = createHeroes(onlyClass(triglav, vampire.id)).flatMap(hero => getSelections(hero).flatMap(s => s.selectedIDs));
+			expect(selectedIDs.some(id => subclassAbilityIDs.includes(id))).toBe(true);
+		});
 	});
 });
