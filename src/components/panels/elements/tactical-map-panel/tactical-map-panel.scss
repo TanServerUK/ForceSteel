@@ -8,8 +8,8 @@
 	justify-content: flex-start;
 	gap: 5px;
 	padding: 5px;
-	background: rgba(0, 0, 0, 0.03);
-	border: 1px solid rgba(255, 255, 255, 0.2);
+	background: color-mix(in srgb, var(--fs-surface) 85%, transparent);
+	border: 1px solid var(--fs-border-strong);
 	border-radius: 10px;
 	backdrop-filter: blur(5px);
 	overflow-x: auto;
@@ -20,6 +20,43 @@
 
 	&.bottom-toolbar {
 		bottom: 10px;
+	}
+
+	// Something shown in place of the bottom toolbar fills it
+	&.footer > * {
+		flex: 1 1 auto;
+		padding: 0;
+		border: none;
+		background: none;
+	}
+
+	.picker-token {
+		display: inline-flex;
+		margin: 0 2px;
+		border-radius: 50%;
+
+		&.colored {
+			box-shadow: 0 0 0 3px var(--group-color);
+		}
+	}
+}
+
+.tactical-map-layout {
+	display: contents;
+
+	// Fill the view, so the bottom toolbar sits at the bottom even when the map is short
+	&.director-edit {
+		display: flex;
+		flex-direction: column;
+		min-height: 100%;
+
+		.tactical-map-panel {
+			flex-shrink: 0;
+		}
+
+		.bottom-toolbar {
+			margin-top: auto;
+		}
 	}
 }
 
@@ -48,5 +85,208 @@
 		width: 100%;
 		height: 100%;
 		overflow: hidden;
+	}
+
+	// The level below the one being shown, seen faintly through gaps in its floor
+	.level-below {
+		position: absolute;
+		inset: 0;
+		opacity: 0.35;
+		filter: grayscale(0.5);
+		pointer-events: none;
+	}
+
+	// The ends of stairs and ladders that lead to another level: the far end is outlined, and both have a badge to go there
+	.map-level-link {
+		position: absolute;
+		pointer-events: none;
+
+		&.landing {
+			outline: 2px dashed var(--fs-accent-light);
+			outline-offset: -2px;
+		}
+
+		.map-level-link-badge {
+			position: absolute;
+			top: 2px;
+			left: 2px;
+			padding: 0 5px;
+			border-radius: 9px;
+			background-color: var(--fs-accent-light);
+			color: black;
+			font-size: 11px;
+			font-weight: 600;
+			line-height: 18px;
+			cursor: pointer;
+			pointer-events: auto;
+		}
+	}
+
+	// Holding a square pings it, so a long press mustn't select text or open the browser's menu
+	.grid.pingable {
+		user-select: none;
+		-webkit-touch-callout: none;
+	}
+
+	// The squares the selected mini can't see: dimmed for the director, hidden from a player (matching how fog looks to each)
+	.map-sight {
+		position: absolute;
+		top: 0;
+		left: 0;
+		pointer-events: none;
+
+		&.dim path {
+			fill: rgba(10, 10, 14, 0.55);
+		}
+
+		&.hide path {
+			fill: rgba(10, 10, 14, 0.94);
+		}
+	}
+
+	.map-ping {
+		position: absolute;
+		z-index: 200;
+		pointer-events: none;
+
+		// Pinged on another level: still worth a look, but fainter, and with a dashed ring
+		&.other-level .map-ping-ring {
+			border-style: dashed;
+			opacity: 0.6;
+		}
+
+		// Centred on the square; at least 32px across, so it stands out on a map zoomed out to fit
+		.map-ping-ring {
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: max(100%, 32px);
+			height: max(100%, 32px);
+			border: 4px solid var(--ping-color);
+			border-radius: 50%;
+			animation: map-ping-pulse 1.2s ease-out 3;
+
+			&.later {
+				animation-delay: 0.4s;
+				opacity: 0;
+				transform: translate(-50%, -50%);
+			}
+		}
+
+		.map-ping-label {
+			position: absolute;
+			bottom: 100%;
+			left: 50%;
+			transform: translateX(-50%);
+			margin-bottom: 4px;
+			padding: 1px 6px;
+			border-radius: 4px;
+			background-color: var(--ping-color);
+			color: white;
+			font-size: 12px;
+			white-space: nowrap;
+			animation: map-ping-fade 3s ease-in forwards;
+		}
+	}
+
+	// The distance or route from a selected mini to the square under the pointer: this person's own in the accent colour,
+	// and other people's in theirs
+	.map-measure {
+		--measure-color: var(--fs-accent);
+		display: contents;
+
+		&.shared {
+			.map-route-square {
+				background-color: color-mix(in srgb, var(--measure-color) 25%, transparent);
+			}
+		}
+	}
+
+	.map-distance {
+		position: absolute;
+		z-index: 190;
+		pointer-events: none;
+		border: 2px dashed var(--measure-color, var(--fs-accent));
+		border-radius: 3px;
+
+		.map-distance-label {
+			position: absolute;
+			bottom: 100%;
+			left: 50%;
+			transform: translateX(-50%);
+			margin-bottom: 4px;
+			padding: 1px 6px;
+			border-radius: 4px;
+			background-color: var(--measure-color, var(--fs-accent));
+			color: white;
+			font-size: 12px;
+			white-space: nowrap;
+		}
+
+		&.route {
+			border: 3px solid var(--measure-color, var(--fs-accent));
+		}
+
+		&.unreachable {
+			border-color: var(--ant-color-error);
+
+			.map-distance-label {
+				background-color: var(--ant-color-error);
+			}
+		}
+	}
+
+	.map-route-square {
+		position: absolute;
+		z-index: 188;
+		pointer-events: none;
+		background-color: color-mix(in srgb, var(--measure-color, var(--fs-accent)) 35%, transparent);
+	}
+
+	.map-route-line {
+		position: absolute;
+		top: 0;
+		left: 0;
+		z-index: 189;
+		pointer-events: none;
+		overflow: visible;
+
+		polyline {
+			fill: none;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.map-route-line-casing {
+			stroke: white;
+			opacity: 0.8;
+		}
+
+		.map-route-line-stroke {
+			stroke: var(--measure-color, var(--fs-accent));
+		}
+	}
+}
+
+@keyframes map-ping-pulse {
+	0% {
+		transform: translate(-50%, -50%) scale(0.5);
+		opacity: 1;
+	}
+
+	100% {
+		transform: translate(-50%, -50%) scale(2.5);
+		opacity: 0;
+	}
+}
+
+@keyframes map-ping-fade {
+	0%,
+	80% {
+		opacity: 1;
+	}
+
+	100% {
+		opacity: 0;
 	}
 }

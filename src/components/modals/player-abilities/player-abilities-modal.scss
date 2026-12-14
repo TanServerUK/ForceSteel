@@ -1,0 +1,32 @@
+.player-abilities-modal {
+	padding: 0 20px 20px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+
+	// Who to act as: the hero, or a creature they control
+	.player-abilities-actors {
+		margin-top: 4px;
+
+		.player-abilities-actor {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			padding: 4px 0;
+			overflow: hidden;
+
+			span {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+		}
+	}
+
+	.player-abilities-resources {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 16px;
+	}
+}

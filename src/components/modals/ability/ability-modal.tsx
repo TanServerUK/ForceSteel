@@ -1,10 +1,11 @@
 import { AbilityCustomization, Hero } from '@/models/hero';
-import { Segmented, Select, Space } from 'antd';
+import { Button, Segmented, Select, Space, Tag } from 'antd';
 import { Ability } from '@/models/ability';
 import { AbilityDistanceType } from '@/enums/ability-distance-type';
 import { AbilityLogic } from '@/logic/ability-logic';
 import { AbilityPanel } from '@/components/panels/elements/ability-panel/ability-panel';
 import { Characteristic } from '@/enums/characteristic';
+import { ChatRoll } from '@/models/player-chat';
 import { Collections } from '@/utils/collections';
 import { DieRollPanel } from '@/components/panels/die-roll/die-roll-panel';
 import { Expander } from '@/components/controls/expander/expander';
@@ -16,10 +17,12 @@ import { Monster } from '@/models/monster';
 import { MonsterLogic } from '@/logic/monster-logic';
 import { NumberSpin } from '@/components/controls/number-spin/number-spin';
 import { PanelMode } from '@/enums/panel-mode';
+import { PlayerRollLogic } from '@/logic/player-roll-logic';
 import { RollLogic } from '@/logic/roll-logic';
 import { RollState } from '@/enums/roll-state';
 import { SelectablePanel } from '@/components/controls/selectable-panel/selectable-panel';
 import { TextInput } from '@/components/controls/text-input/text-input';
+import { ThunderboltOutlined } from '@ant-design/icons';
 import { Utils } from '@/utils/utils';
 import { useState } from 'react';
 
@@ -31,13 +34,17 @@ interface Props {
 	monster?: Monster;
 	onClose: () => void;
 	updateHero?: (hero: Hero) => void;
+	/** When it was used at the table: how its power roll came out (shown, in place of rolling it here) */
+	roll?: ChatRoll | null;
+	/** Use it at the table (the director, for a creature on the map): choose its targets there, then roll it */
+	onUse?: () => void;
 }
 
 export const AbilityModal = (props: Props) => {
 	const [ hero, setHero ] = useState<Hero | undefined>(props.hero ? Utils.copy(props.hero) : undefined);
 	const [ page, setPage ] = useState<string>('Ability Card');
 	const [ rollState, setRollState ] = useState<RollState>(RollState.Standard);
-	const [ tier, setTier ] = useState<number | null>(null);
+	const [ tier, setTier ] = useState<number | null>(props.roll?.tier ?? null);
 
 	const customization = hero ? hero.abilityCustomizations.find(ac => ac.abilityID === props.ability.id) : undefined;
 
@@ -188,7 +195,8 @@ export const AbilityModal = (props: Props) => {
 				const rollSection = props.ability.sections.find(s => s.type === 'roll');
 
 				let odds: number[] | undefined = undefined;
-				if (hero && rollSection) {
+				// The odds of each tier, unless it's already been rolled
+				if (hero && rollSection && !props.roll) {
 					const values = rollSection.roll.characteristic.map(ch => HeroLogic.getCharacteristic(hero!, ch));
 					const bonus = Collections.max(values, v => v) || 0;
 					odds = RollLogic.getOdds([ bonus ], rollState);
@@ -207,7 +215,19 @@ export const AbilityModal = (props: Props) => {
 							/>
 						</SelectablePanel>
 						{
-							rollSection ?
+							props.roll ?
+								<div className='ability-modal-roll'>
+									<div className='ability-modal-roll-title'>Power roll{props.roll.characteristic ? ` + ${props.roll.characteristic}` : ''}</div>
+									<div>{PlayerRollLogic.formatRoll(props.roll)}</div>
+									<div className='ability-modal-roll-tags'>
+										{props.roll.tier !== null ? <Tag>Tier {props.roll.tier}</Tag> : null}
+										{props.roll.critical ? <Tag color='green'>Critical</Tag> : null}
+									</div>
+								</div>
+								: null
+						}
+						{
+							rollSection && !props.roll ?
 								<DieRollPanel
 									type='Power Roll'
 									modifiers={[
@@ -290,14 +310,19 @@ export const AbilityModal = (props: Props) => {
 	return (
 		<Modal
 			toolbar={
-				props.updateHero ?
-					<div style={{ width: '100%', textAlign: 'center' }}>
-						<Segmented
-							name='tabs'
-							options={[ 'Ability Card', 'Customize' ]}
-							value={page}
-							onChange={setPage}
-						/>
+				props.updateHero || props.onUse ?
+					<div style={{ width: '100%', display: 'flex', justifyContent: 'center', gap: '10px' }}>
+						{
+							props.updateHero ?
+								<Segmented
+									name='tabs'
+									options={[ 'Ability Card', 'Customize' ]}
+									value={page}
+									onChange={setPage}
+								/>
+								: null
+						}
+						{props.onUse ? <Button type='primary' icon={<ThunderboltOutlined />} onClick={props.onUse}>Use on the map</Button> : null}
 					</div>
 					: null
 			}

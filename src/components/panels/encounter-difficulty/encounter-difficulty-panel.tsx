@@ -1,8 +1,10 @@
 import { Alert, Slider } from 'antd';
 import { useHeroes, useOptions } from '@/contexts/data-context';
 import { Encounter } from '@/models/encounter';
+import { EncounterDifficulty } from '@/enums/encounter-difficulty';
 import { EncounterDifficultyLogic } from '@/logic/encounter-difficulty-logic';
 import { EncounterLogic } from '@/logic/encounter-logic';
+import { EncounterObjectiveLogic } from '@/logic/encounter-objective-logic';
 import { Field } from '@/components/controls/field/field';
 import { HeaderText } from '@/components/controls/header-text/header-text';
 import { Info } from '@/components/controls/info/info';
@@ -21,22 +23,25 @@ interface Props {
 }
 
 export const EncounterDifficultyPanel = (props: Props) => {
-	const options = useOptions();
+	const options = OptionsLogic.forEncounter(useOptions(), props.encounter);
 	const heroes = useHeroes();
 
 	const monsterCount = EncounterLogic.getMonsterCount(props.encounter, props.sourcebooks);
-	const heroCount = OptionsLogic.getHeroCount(options, heroes);
-	const budgets = EncounterDifficultyLogic.getBudgets(options, heroes);
-	const strength = EncounterDifficultyLogic.getStrength(props.encounter, props.sourcebooks, heroCount);
-	const difficulty = EncounterDifficultyLogic.getDifficulty(strength, options, heroes);
-	const victories = EncounterDifficultyLogic.getVictories(difficulty);
+	const assessment = EncounterDifficultyLogic.assessForOptions(props.encounter, props.sourcebooks, options, heroes);
+	const budgets = assessment.budgets;
+	const strength = assessment.strength;
+	const difficulty = assessment.difficulty;
+	const victories = assessment.victories;
+	const label = (value: EncounterDifficulty) => EncounterObjectiveLogic.shiftDifficulty(value, assessment.steps);
 
 	const marks: Record<string | number, ReactNode> = {};
-	marks[0] = <div className='ds-text dimmed-text small-text'>Trivial</div>;
-	marks[budgets.maxTrivial + 1] = <div className='ds-text dimmed-text small-text'>Easy</div>;
-	marks[budgets.maxEasy + 1] = <div className='ds-text dimmed-text small-text'>Standard</div>;
-	marks[budgets.maxStandard + 1] = <div className='ds-text dimmed-text small-text'>Hard</div>;
-	marks[budgets.maxHard + 1] = <div className='ds-text dimmed-text small-text'>Extreme</div>;
+	marks[0] = <div className='ds-text dimmed-text small-text'>{label(EncounterDifficulty.Trivial)}</div>;
+	marks[budgets.maxTrivial + 1] = <div className='ds-text dimmed-text small-text'>{label(EncounterDifficulty.Easy)}</div>;
+	marks[budgets.maxEasy + 1] = <div className='ds-text dimmed-text small-text'>{label(EncounterDifficulty.Standard)}</div>;
+	marks[budgets.maxStandard + 1] = <div className='ds-text dimmed-text small-text'>{label(EncounterDifficulty.Hard)}</div>;
+	marks[budgets.maxHard + 1] = <div className='ds-text dimmed-text small-text'>{label(EncounterDifficulty.Extreme)}</div>;
+
+	const heroLevel = OptionsLogic.getHeroLevel(options, heroes);
 
 	const warnings = [];
 	const levels = props.encounter.groups
@@ -44,13 +49,13 @@ export const EncounterDifficultyPanel = (props: Props) => {
 		.map(s => SourcebookLogic.getMonster(props.sourcebooks, s.monsterID))
 		.filter(m => !!m)
 		.map(m => m.level);
-	if (Math.max(...levels) > options.heroLevel + 2) {
+	if (Math.max(...levels) > heroLevel + 2) {
 		warnings.push(
 			<Alert
 				key='too-high-level'
 				type='warning'
 				showIcon={true}
-				title={`This encounter contains a monster of level ${Math.max(...levels)}; for this party, anything above level ${options.heroLevel + 2} may cause problems.`}
+				title={`This encounter contains a monster of level ${Math.max(...levels)}; for this party, anything above level ${heroLevel + 2} may cause problems.`}
 			/>
 		);
 	}
@@ -59,9 +64,15 @@ export const EncounterDifficultyPanel = (props: Props) => {
 		<div className='encounter-difficulty-panel'>
 			{props.showHeader !== false ? <HeaderText level={1}>Encounter Difficulty</HeaderText> : null}
 			<div className='ds-text'>
-				Difficulty for {OptionsLogic.getPartyDescription(options)}.
+				Difficulty for {OptionsLogic.getPartyDescription(options)}{props.encounter.party ? ' (set for this encounter)' : ''}.
 				<Info>
-					<p>You can change the party size and level in Settings.</p>
+					<p>
+						{
+							props.encounter.party ?
+								'This encounter has its own party size and level, which you can change in the encounter builder.'
+								: 'You can change the party size and level in Settings, or set them for this encounter in the encounter builder.'
+						}
+					</p>
 				</Info>
 			</div>
 			<div className='encounter-slider'>
@@ -83,6 +94,7 @@ export const EncounterDifficultyPanel = (props: Props) => {
 				<Field orientation='vertical' label='Monsters' value={monsterCount} />
 				<Field orientation='vertical' label='Strength' value={strength} />
 				<Field orientation='vertical' label='Difficulty' value={difficulty} />
+				{props.encounter.objective ? <Field orientation='vertical' label='Objective' value={EncounterObjectiveLogic.getSummary(props.encounter)} /> : null}
 				<Field orientation='vertical' label='Victories' value={victories} />
 			</StatsRow>
 			{warnings}

@@ -39,8 +39,11 @@ export const useNavigation = () => {
 		goToSession: () => {
 			return navigate('/session/director');
 		},
-		goToPlayerView: () => {
-			return navigate('/session/player');
+		goToJoin: (code?: string) => {
+			return navigate(code ? `/session/join/${code}` : '/session/join');
+		},
+		goToSecondScreen: () => {
+			return navigate('/session/second-screen');
 		},
 		goToTransfer: () => {
 			return navigate('/transfer');
@@ -50,6 +53,12 @@ export const useNavigation = () => {
 		},
 		goToClocktower: () => {
 			return navigate('/clocktower');
+		},
+		goToHelp: (topicID?: string) => {
+			if (topicID) {
+				return navigate(`/help/${topicID}`);
+			}
+			return navigate('/help');
 		},
 		goToDashboard: () => {
 			return navigate('/dashboard');

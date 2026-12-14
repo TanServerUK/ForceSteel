@@ -1,6 +1,7 @@
 import { Ability, AbilityDistance } from '@/models/ability';
 import { AbilityDistanceType } from '@/enums/ability-distance-type';
 import { AbilityKeyword } from '@/enums/ability-keyword';
+import { AbilityUsage } from '@/enums/ability-usage';
 import { Characteristic } from '@/enums/characteristic';
 import { Collections } from '@/utils/collections';
 import { ConditionType } from '@/enums/condition-type';
@@ -119,6 +120,33 @@ export class AbilityLogic {
 		return keywords;
 	};
 
+	/**
+	 * A short lowercase word for the kind of action an ability is, used to pick its colour
+	 * (main, maneuver, trigger, move, villain, champion, perform); empty for no action.
+	 */
+	static getUsageMonogram = (ability: Ability, hero?: Hero) => {
+		if (AbilityLogic.getKeywords(ability, hero).includes(AbilityKeyword.Performance)) {
+			return 'perform';
+		}
+
+		switch (ability.type.usage) {
+			case AbilityUsage.MainAction:
+				return 'main';
+			case AbilityUsage.Maneuver:
+				return 'maneuver';
+			case AbilityUsage.Trigger:
+				return 'trigger';
+			case AbilityUsage.Move:
+				return 'move';
+			case AbilityUsage.VillainAction:
+				return 'villain';
+			case AbilityUsage.ChampionAction:
+				return 'champion';
+		}
+
+		return '';
+	};
+
 	static getDistance = (distance: AbilityDistance, ability?: Ability, hero?: Hero) => {
 		if (distance.type === AbilityDistanceType.Self) {
 			if (distance.qualifier) {
@@ -190,6 +218,14 @@ export class AbilityLogic {
 		} else {
 			return AbilityLogic.getDistance(distance, ability, creature);
 		}
+	};
+
+	/**
+	 * Whether using this ability takes the creature's triggered action for the round:
+	 * a triggered action does, but a free triggered action costs nothing.
+	 */
+	static usesReaction = (ability: Ability) => {
+		return (ability.type.usage === AbilityUsage.Trigger) && !ability.type.free;
 	};
 
 	static usesDamage = (ability: Ability) => {

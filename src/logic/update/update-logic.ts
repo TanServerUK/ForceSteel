@@ -1,4 +1,6 @@
+import { Encounter, EncounterObjective } from '@/models/encounter';
 import { Feature, FeatureMaliceAbility, FeatureMaliceAbilityData } from '@/models/feature';
+import { MapWall, TacticalMap } from '@/models/tactical-map';
 import { Ability } from '@/models/ability';
 import { AbilityUsage } from '@/enums/ability-usage';
 import { Adventure } from '@/models/adventure';
@@ -12,8 +14,8 @@ import { ConnectionSettings } from '@/models/connection-settings';
 import { Culture } from '@/models/culture';
 import { DamageType } from '@/enums/damage-type';
 import { Domain } from '@/models/domain';
-import { Encounter } from '@/models/encounter';
 import { EncounterDifficulty } from '@/enums/encounter-difficulty';
+import { EncounterObjectiveLogic } from '@/logic/encounter-objective-logic';
 import { Extension } from '@/models/extension';
 import { ExtensionChangeType } from '@/enums/extension-change-type';
 import { FactionType } from '@/enums/faction-type';
@@ -43,7 +45,6 @@ import { Skill } from '@/models/skill';
 import { Sourcebook } from '@/models/sourcebook';
 import { SourcebookType } from '@/enums/sourcebook-type';
 import { SubClass } from '@/models/subclass';
-import { TacticalMap } from '@/models/tactical-map';
 import { Terrain } from '@/models/terrain';
 import { Title } from '@/models/title';
 import { Utils } from '@/utils/utils';
@@ -302,33 +303,32 @@ export class UpdateLogic {
 			encounter.notes = [];
 		}
 
-		/* eslint-disable @typescript-eslint/no-deprecated */
-		if (encounter.objective) {
+		// Older encounters held the whole objective; its text becomes a note
+		const legacyObjective = encounter.objective as unknown as EncounterObjective | null | undefined;
+		if (legacyObjective && ('successCondition' in legacyObjective)) {
 			encounter.notes.push({
 				id: Utils.guid(),
-				name: encounter.objective.name,
-				description: `
-${encounter.objective.description}
-
-### Difficulty Modifier
-
-${encounter.objective.difficultyModifier}
-
-### Success Condition
-
-${encounter.objective.successCondition}
-
-### Failure Condition
-
-${encounter.objective.failureCondition}
-
-### Victories
-
-${encounter.objective.victories}`
+				name: legacyObjective.name,
+				description: EncounterObjectiveLogic.getNoteText(legacyObjective)
 			});
 			encounter.objective = null;
 		}
-		/* eslint-enable @typescript-eslint/no-deprecated */
+
+		if (encounter.objective === undefined) {
+			encounter.objective = null;
+		}
+
+		if (encounter.objective) {
+			if (encounter.objective.targetSlotIDs === undefined) {
+				encounter.objective.targetSlotIDs = [];
+			}
+			if (encounter.objective.duration === undefined) {
+				encounter.objective.duration = 3;
+			}
+			if (encounter.objective.flags === undefined) {
+				encounter.objective.flags = [];
+			}
+		}
 
 		if (encounter.round === undefined) {
 			encounter.round = 1;
@@ -772,10 +772,6 @@ ${encounter.objective.victories}`
 			options.showDataSource = false;
 		}
 
-		if (options.showTips === undefined) {
-			options.showTips = true;
-		}
-
 		if (options.show3DDice === undefined) {
 			options.show3DDice = false;
 		}
@@ -786,10 +782,6 @@ ${encounter.objective.victories}`
 
 		if (options.singlePage === undefined) {
 			options.singlePage = false;
-		}
-
-		if (options.showSources === undefined) {
-			options.showSources = false;
 		}
 
 		if (options.compactView === undefined) {
@@ -876,16 +868,28 @@ ${encounter.objective.victories}`
 			options.showDefeatedCombatants = false;
 		}
 
-		if (options.gridSize === undefined) {
-			options.gridSize = 50;
-		}
-
-		if (options.playerGridSize === undefined) {
-			options.playerGridSize = 50;
+		if (options.mapDistance === undefined) {
+			options.mapDistance = 'none';
 		}
 
 		if (options.shownStandardAbilities === undefined) {
 			options.shownStandardAbilities = [];
+		}
+
+		if (options.showLibrarySidebar === undefined) {
+			options.showLibrarySidebar = true;
+		}
+
+		if (options.showOfficialSourcebooksToolbar === undefined) {
+			options.showOfficialSourcebooksToolbar = false;
+		}
+
+		if (options.showThirdPartySourcebooksToolbar === undefined) {
+			options.showThirdPartySourcebooksToolbar = false;
+		}
+
+		if (options.showHomebrewSourcebooksToolbar === undefined) {
+			options.showHomebrewSourcebooksToolbar = false;
 		}
 
 		if (options.showClipboardOptions === undefined) {
@@ -921,6 +925,10 @@ ${encounter.objective.victories}`
 		}
 
 		session.tacticalMaps.forEach(UpdateLogic.updateTacticalMap);
+
+		if (session.campaigns === undefined) {
+			session.campaigns = [];
+		}
 	};
 
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -1074,6 +1082,17 @@ ${encounter.objective.victories}`
 				if (tile.content === undefined) {
 					tile.content = { type: 'color', color: 'C8C8C8FF' };
 				}
+			});
+
+		map.items
+			.filter(item => item.type === 'wall')
+			.forEach(wall => {
+				// Walls used to say whether they could be opened; now that follows from their texture
+				const old = wall as MapWall & { isOpenable?: boolean };
+				if (wall.texture === undefined) {
+					wall.texture = old.isOpenable ? 'door' : 'masonry';
+				}
+				delete old.isOpenable;
 			});
 	};
 

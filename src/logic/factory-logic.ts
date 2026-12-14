@@ -1,7 +1,7 @@
 import { Ability, AbilityDistance, AbilitySectionField, AbilitySectionPackage, AbilitySectionRoll, AbilitySectionText, AbilityType } from '@/models/ability';
 import { Encounter, EncounterGroup, EncounterObjective } from '@/models/encounter';
 import { Kit, KitDamageBonus } from '@/models/kit';
-import { MapFog, MapMini, MapTile, MapWall, MapZone, TacticalMap } from '@/models/tactical-map';
+import { MapFog, MapFurniture, MapFurnitureKind, MapLight, MapMini, MapSticker, MapStickerKind, MapTile, MapWall, MapZone, TacticalMap } from '@/models/tactical-map';
 import { MonsterFilter, TerrainFilter } from '@/models/filter';
 import { Montage, MontageChallenge, MontageSection } from '@/models/montage';
 import { Project, ProjectProgress } from '@/models/project';
@@ -10,6 +10,7 @@ import { AbilityKeyword } from '@/enums/ability-keyword';
 import { Adventure } from '@/models/adventure';
 import { Ancestry } from '@/models/ancestry';
 import { AttitudeType } from '@/enums/attitude-type';
+import { Campaign } from '@/models/campaign';
 import { Career } from '@/models/career';
 import { Characteristic } from '@/enums/characteristic';
 import { Complication } from '@/models/complication';
@@ -67,7 +68,6 @@ import { SubClass } from '@/models/subclass';
 import { Summon } from '@/models/summon';
 import { TerrainCategory } from '@/enums/terrain-category';
 import { TerrainRoleType } from '@/enums/terrain-role-type';
-import { Tip } from '@/models/tip';
 import { Title } from '@/models/title';
 import { TutorialMode } from '@/enums/tutorial-mode';
 import { Utils } from '@/utils/utils';
@@ -193,7 +193,18 @@ export class FactoryLogic {
 			montages: [],
 			negotiations: [],
 			tacticalMaps: [],
-			playerViewID: null
+			playerViewID: null,
+			campaigns: []
+		};
+	};
+
+	static createCampaign = (party: string, sourcebookIDs: string[]): Campaign => {
+		return {
+			id: Utils.guid(),
+			name: '',
+			party: party,
+			sourcebookIDs: sourcebookIDs,
+			heroLevel: 1
 		};
 	};
 
@@ -683,7 +694,6 @@ export class FactoryLogic {
 			groups: [],
 			terrain: [],
 			heroes: [],
-			// eslint-disable-next-line @typescript-eslint/no-deprecated -- Retained for legacy encounter migration.
 			objective: null,
 			notes: [
 				FactoryLogic.createElement('Tactics'),
@@ -996,8 +1006,8 @@ export class FactoryLogic {
 			},
 			corners: 'square',
 			content: {
-				type: 'color',
-				color: 'C8C8C8FF'
+				type: 'texture',
+				texture: 'flagstone'
 			}
 		};
 	};
@@ -1009,10 +1019,12 @@ export class FactoryLogic {
 			notes: '',
 			pointA: { x: 0, y: 0, z: 0 },
 			pointB: { x: 0, y: 0, z: 0 },
+			texture: 'masonry',
 			blocksLineOfSight: true,
 			blocksMovement: true,
-			isOpenable: false,
-			isConcealed: false
+			isConcealed: false,
+			drawOpen: false,
+			drawBroken: false
 		};
 	};
 
@@ -1055,6 +1067,132 @@ export class FactoryLogic {
 		};
 	};
 
+	static createMapLight = (): MapLight => {
+		return {
+			id: Utils.guid(),
+			type: 'light',
+			notes: '',
+			position: {
+				x: 0,
+				y: 0,
+				z: 0
+			},
+			radius: 6,
+			color: 'FFA040'
+		};
+	};
+
+	static createMapFurniture = (kind: MapFurnitureKind): MapFurniture => {
+		const defaults: Record<MapFurnitureKind, { width: number, height: number, blocksMovement: boolean, blocksLineOfSight: boolean }> = {
+			'altar': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'barrel': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'bed': { width: 1, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'bookshelf': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: true },
+			'brazier': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'chair': { width: 1, height: 1, blocksMovement: false, blocksLineOfSight: false },
+			'chest': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'crate': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'pillar': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: true },
+			'pool': { width: 3, height: 3, blocksMovement: false, blocksLineOfSight: false },
+			'rug': { width: 3, height: 2, blocksMovement: false, blocksLineOfSight: false },
+			'statue': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: true },
+			'table': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'cargo-container': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: true },
+			'console': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'cryo-pod': { width: 1, height: 2, blocksMovement: true, blocksLineOfSight: true },
+			'holo-table': { width: 2, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'machinery': { width: 2, height: 2, blocksMovement: true, blocksLineOfSight: true },
+			'reactor': { width: 3, height: 3, blocksMovement: true, blocksLineOfSight: true },
+			'teleport-pad': { width: 2, height: 2, blocksMovement: false, blocksLineOfSight: false },
+			'turret': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'alchemy-table': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'boiler': { width: 2, height: 2, blocksMovement: true, blocksLineOfSight: true },
+			'clockwork': { width: 2, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'crystal': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'orrery': { width: 2, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'pipe': { width: 3, height: 1, blocksMovement: false, blocksLineOfSight: false },
+			'tesla-coil': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'workbench': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'fireplace': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: true },
+			'grandfather-clock': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'piano': { width: 2, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'sofa': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'stairs': { width: 1, height: 2, blocksMovement: false, blocksLineOfSight: false },
+			'ladder': { width: 1, height: 1, blocksMovement: false, blocksLineOfSight: false },
+			'tent': { width: 3, height: 3, blocksMovement: true, blocksLineOfSight: true },
+			'campfire': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'cart': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'market-stall': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'gravestone': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'coffin': { width: 1, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'sarcophagus': { width: 1, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'cage': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'gallows': { width: 2, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'throne': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'banner': { width: 1, height: 1, blocksMovement: false, blocksLineOfSight: false },
+			'weapon-rack': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'bar-counter': { width: 3, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'well': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'anvil': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'cauldron': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'haystack': { width: 2, height: 2, blocksMovement: true, blocksLineOfSight: true },
+			'mine-cart': { width: 1, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'tree-stump': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'mast': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'cannon': { width: 1, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'rails': { width: 3, height: 1, blocksMovement: false, blocksLineOfSight: false },
+			'support-beam': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'ships-wheel': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'rubble-pile': { width: 2, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'wreckage': { width: 2, height: 2, blocksMovement: true, blocksLineOfSight: false },
+			'trough': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'scarecrow': { width: 1, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'woodpile': { width: 2, height: 1, blocksMovement: true, blocksLineOfSight: false },
+			'fallen-column': { width: 3, height: 1, blocksMovement: true, blocksLineOfSight: false }
+		};
+		const d = defaults[kind];
+
+		return {
+			id: Utils.guid(),
+			type: 'furniture',
+			notes: '',
+			kind: kind,
+			position: {
+				x: 0,
+				y: 0,
+				z: 0
+			},
+			dimensions: {
+				width: d.width,
+				height: d.height,
+				depth: 1
+			},
+			rotation: 0,
+			color: '',
+			seed: Math.floor(Math.random() * 100000),
+			blocksMovement: d.blocksMovement,
+			blocksLineOfSight: d.blocksLineOfSight
+		};
+	};
+
+	static createMapSticker = (kind: MapStickerKind): MapSticker => {
+		return {
+			id: Utils.guid(),
+			type: 'sticker',
+			notes: '',
+			kind: kind,
+			position: {
+				x: 0,
+				y: 0,
+				z: 0
+			},
+			size: 2,
+			rotation: 0,
+			color: '',
+			seed: Math.floor(Math.random() * 100000)
+		};
+	};
+
 	static createMapFog = (): MapFog => {
 		return {
 			id: Utils.guid(),
@@ -1067,20 +1205,11 @@ export class FactoryLogic {
 		};
 	};
 
-	static createTip = (data: { content: string, image: string, isNew?: boolean }): Tip => {
-		return {
-			content: data.content,
-			image: data.image,
-			isNew: data.isNew || false
-		};
-	};
-
 	static createOptions = (): Options => {
 		return {
 			// App
 			cookieConsent: false,
 			showDataSource: false,
-			showTips: true,
 			show3DDice: true,
 			// Hero
 			shownStandardAbilities: [],
@@ -1088,7 +1217,6 @@ export class FactoryLogic {
 			// Hero: Modern Sheet
 			singlePage: false,
 			showSkillsInGroups: false,
-			showSources: true,
 			compactView: false,
 			abilityWidth: PanelWidth.Medium,
 			// Hero: Classic Sheet
@@ -1110,14 +1238,18 @@ export class FactoryLogic {
 			party: '',
 			// Encounter: Running
 			showDefeatedCombatants: false,
+			// Tactical Maps
+			mapDistance: 'none',
 			// Encounter / Montage Difficulty
 			heroParty: '',
 			heroCount: 4,
 			heroLevel: 1,
 			heroVictories: 0,
-			// Tactical Map
-			gridSize: 50,
-			playerGridSize: 50,
+			// Library
+			showLibrarySidebar: true,
+			showOfficialSourcebooksToolbar: false,
+			showThirdPartySourcebooksToolbar: false,
+			showHomebrewSourcebooksToolbar: false,
 			// Homebrewing
 			showClipboardOptions: false
 		};

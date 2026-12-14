@@ -1,3 +1,4 @@
+import { HeaderTag, HeaderText } from '@/components/controls/header-text/header-text';
 import { MonsterInfo, TerrainInfo } from '@/components/panels/token/token';
 import { Segmented, Space } from 'antd';
 import { useHeroes, useOptions } from '@/contexts/data-context';
@@ -13,7 +14,7 @@ import { FactionType } from '@/enums/faction-type';
 import { FeaturePanel } from '@/components/panels/elements/feature-panel/feature-panel';
 import { FeatureType } from '@/enums/feature-type';
 import { Field } from '@/components/controls/field/field';
-import { HeaderText } from '@/components/controls/header-text/header-text';
+import { GroupColorDot } from '@/components/controls/group-color/group-color';
 import { Markdown } from '@/components/controls/markdown/markdown';
 import { MonsterLogic } from '@/logic/monster-logic';
 import { MonsterPanel } from '@/components/panels/elements/monster-panel/monster-panel';
@@ -39,18 +40,17 @@ interface Props {
 
 export const EncounterPanel = (props: Props) => {
 	const [ page, setPage ] = useState<string>('overview');
-	const options = useOptions();
+	const options = OptionsLogic.forEncounter(useOptions(), props.encounter);
 	const heroes = useHeroes();
 
 	const heroCount = OptionsLogic.getHeroCount(options, heroes);
-	const strength = EncounterDifficultyLogic.getStrength(props.encounter, props.sourcebooks, heroCount);
-	const difficulty = EncounterDifficultyLogic.getDifficulty(strength, options, heroes);
+	const difficulty = EncounterDifficultyLogic.assessForOptions(props.encounter, props.sourcebooks, options, heroes).difficulty;
 
-	const tags = [];
+	const tags: HeaderTag[] = [];
 	if (props.sourcebooks.length > 0) {
-		const sourcebookType = SourcebookLogic.getEncounterSourcebook(props.sourcebooks, props.encounter)?.type || SourcebookType.Official;
-		if ((sourcebookType !== SourcebookType.Official) && (sourcebookType !== SourcebookType.Featured)) {
-			tags.push(sourcebookType);
+		const sourcebook = SourcebookLogic.getEncounterSourcebook(props.sourcebooks, props.encounter);
+		if (sourcebook && (sourcebook.type !== SourcebookType.Official) && (sourcebook.type !== SourcebookType.Featured)) {
+			tags.push({ label: sourcebook.type, title: sourcebook.name });
 		}
 	}
 	tags.push(difficulty);
@@ -84,8 +84,8 @@ export const EncounterPanel = (props: Props) => {
 				{
 					groups.map((group, n) => (
 						<SelectablePanel key={group.id} style={{ paddingTop: '0' }}>
-							<HeaderText tags={group.faction === FactionType.Ally ? [ 'Ally' ] : []}>
-								{group.name || (groups.length > 1 ? `Group ${n + 1}` : 'Monsters')}
+							<HeaderText tags={[ ...(group.faction === FactionType.Ally ? [ 'Ally' ] : []), ...(group.arrivesInRound ? [ `Arrives round ${group.arrivesInRound}` ] : []) ]}>
+								<GroupColorDot color={group.color} />{group.name || (groups.length > 1 ? `Group ${n + 1}` : 'Monsters')}
 							</HeaderText>
 							<Space orientation='vertical'>
 								{

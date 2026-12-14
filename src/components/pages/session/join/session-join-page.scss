@@ -1,0 +1,91 @@
+.session-join-page {
+	height: 100%;
+	background-color: var(--fs-canvas);
+	display: flex;
+	flex-direction: column;
+
+	.session-join-page-content {
+		flex: 1 1 0;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+
+		.session-join-form {
+			width: 100%;
+			max-width: 400px;
+			margin: 40px auto;
+			padding: 0 15px;
+		}
+
+		.session-join-joined {
+			flex: 1 1 0;
+			display: flex;
+			flex-direction: column;
+
+			.session-join-body {
+				flex: 1 1 0;
+				min-height: 0;
+				display: flex;
+
+				.session-join-main {
+					flex: 1 1 0;
+					min-width: 0;
+					min-height: 0;
+					display: flex;
+					flex-direction: column;
+
+					.session-join-content {
+						flex: 1 1 0;
+						min-height: 0;
+						overflow: auto;
+
+						.tactical-map-container {
+							overflow: hidden;
+						}
+					}
+
+					// It's the player's hero's turn: say so, with a button to end it
+					.session-join-turn-bar {
+						flex: 0 0 auto;
+						padding: 8px 12px;
+						border-top: 1px solid var(--fs-border);
+						background-color: var(--fs-surface-sunken);
+						display: flex;
+						flex-wrap: wrap;
+						align-items: center;
+						justify-content: space-between;
+						gap: 8px 16px;
+					}
+				}
+
+				// Chat sits to the right of what's shared, as on the director's Session screen
+				.session-join-chat {
+					flex: 0 0 320px;
+					padding: 10px;
+					border-left: 1px solid var(--fs-border);
+					background-color: var(--fs-surface);
+					display: flex;
+					flex-direction: column;
+				}
+
+				// On a narrow screen, it goes underneath instead
+				@media (max-width: 767px) {
+					flex-direction: column;
+
+					.session-join-chat {
+						flex: 0 0 40%;
+						border-left: none;
+						border-top: 1px solid var(--fs-border);
+					}
+				}
+			}
+		}
+	}
+}
+
+.session-join-x-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	max-width: 280px;
+}

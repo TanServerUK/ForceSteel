@@ -1,9 +1,10 @@
 import { Feature, FeatureCompanion, FeatureRetainer, FeatureSummon, FeatureSummonChoice } from '@/models/feature';
 import { Sourcebook, SourcebookElementKind } from '@/models/sourcebook';
-import { useBuiltInSourcebooks, useDirectorSourcebooks, useHeroes, useHomebrewSourcebooks, useOptions, useSourcebooks } from '@/contexts/data-context';
+import { useDirectorSourcebooks, useHeroes, useOptions, useSourcebooks } from '@/contexts/data-context';
 import { Ability } from '@/models/ability';
 import { AbilityModal } from '@/components/modals/ability/ability-modal';
 import { AboutModal } from '@/components/modals/about/about-modal';
+import { CampaignsModal } from '@/components/modals/campaigns/campaigns-modal';
 import { Characteristic } from '@/enums/characteristic';
 import { ConnectionSettings } from '@/models/connection-settings';
 import { DataService } from '@/services/data-service';
@@ -32,11 +33,11 @@ import { HeroRespiteModal } from '@/components/modals/hero-respite/hero-respite-
 import { HeroSettingsModal } from '@/components/modals/hero-settings/hero-settings-modal';
 import { HeroTitlesModal } from '@/components/modals/hero-titles/hero-titles-modal';
 import { HeroVitalsModal } from '@/components/modals/hero-vitals/hero-vitals-modal';
+import { HostingModal } from '@/components/modals/hosting/hosting-modal';
 import { Monster } from '@/models/monster';
 import { MonsterGroup } from '@/models/monster-group';
 import { MonsterModal } from '@/components/modals/monster/monster-modal';
 import { PartyModal } from '@/components/modals/party/party-modal';
-import { PlayerViewModal } from '@/components/modals/player-view/player-view-modal';
 import { ReactNode } from 'react';
 import { ReferenceModal } from '@/components/modals/reference/reference-modal';
 import { RollModal } from '@/components/modals/roll/roll-modal';
@@ -44,7 +45,7 @@ import { RulesPage } from '@/enums/rules-page';
 import { Session } from '@/models/session';
 import { SettingsModal } from '@/components/modals/settings/settings-modal';
 import { SharedElementKind } from '@/logic/sharing-logic';
-import { SourcebooksModal } from '@/components/modals/sourcebooks/sourcebooks-modal';
+import { SharingModal } from '@/components/modals/sharing/sharing-modal';
 import { SummonLogic } from '@/logic/summon-logic';
 import { SummoningInfo } from '@/models/summon';
 import { Terrain } from '@/models/terrain';
@@ -56,26 +57,21 @@ interface Props {
 	notify: ReturnType<typeof notification.useNotification>[0];
 	setDrawer: (drawer: ReactNode) => void;
 	setErrors: (errors: Event[]) => void;
-	setPlayerView: (playerView: Window | null) => void;
 	errors: Event[];
 	connectionSettings: ConnectionSettings;
 	dataService: DataService;
 	persistHero: (hero: Hero) => Promise<void>;
 	persistSession: (session: Session) => Promise<void>;
 	persistHomebrewSourcebook: (sourcebook: Sourcebook) => Promise<void>;
-	replaceHomebrewSourcebook: (sourcebook: Sourcebook, all: Sourcebook[]) => Promise<void>;
-	deleteHomebrewSourcebook: (sourcebook: Sourcebook) => Promise<void>;
 	persistConnectionSettings: (settings: ConnectionSettings) => Promise<void>;
 	exportLibraryElementData: (category: string, element: Element) => void;
 	copyLibraryElementCode: (kind: SharedElementKind, element: Element) => Promise<void>;
 }
 
 export const useModals = (props: Props) => {
-	const { notify, setDrawer, setErrors, setPlayerView, errors, connectionSettings, dataService, persistHero, persistSession, persistHomebrewSourcebook, replaceHomebrewSourcebook, deleteHomebrewSourcebook, persistConnectionSettings, exportLibraryElementData, copyLibraryElementCode } = props;
+	const { notify, setDrawer, setErrors, errors, connectionSettings, dataService, persistHero, persistSession, persistHomebrewSourcebook, persistConnectionSettings, exportLibraryElementData, copyLibraryElementCode } = props;
 	const options = useOptions();
 	const heroes = useHeroes();
-	const homebrewSourcebooks = useHomebrewSourcebooks();
-	const builtInSourcebooks = useBuiltInSourcebooks();
 	const sourcebooks = useSourcebooks();
 	const directorSourcebooks = useDirectorSourcebooks();
 
@@ -396,20 +392,6 @@ export const useModals = (props: Props) => {
 		);
 	};
 
-	const showSourcebooks = () => {
-		setDrawer(
-			<SourcebooksModal
-				notify={notify}
-				officialSourcebooks={builtInSourcebooks}
-				homebrewSourcebooks={homebrewSourcebooks}
-				onClose={() => setDrawer(null)}
-				onHomebrewSourcebookChange={persistHomebrewSourcebook}
-				onHomebrewSourcebookReplace={replaceHomebrewSourcebook}
-				onHomebrewSourcebookDelete={deleteHomebrewSourcebook}
-			/>
-		);
-	};
-
 	const showEncounterTools = (encounter: Encounter, tool: string) => {
 		switch (tool) {
 			case 'minis':
@@ -424,11 +406,27 @@ export const useModals = (props: Props) => {
 		}
 	};
 
-	const showPlayerView = () => {
+	const showSharing = () => {
 		setDrawer(
-			<PlayerViewModal
+			<SharingModal
 				updateSession={persistSession}
-				openPlayerView={setPlayerView}
+				onClose={() => setDrawer(null)}
+			/>
+		);
+	};
+
+	const showCampaigns = () => {
+		setDrawer(
+			<CampaignsModal
+				updateSession={persistSession}
+				onClose={() => setDrawer(null)}
+			/>
+		);
+	};
+
+	const showHosting = () => {
+		setDrawer(
+			<HostingModal
 				onClose={() => setDrawer(null)}
 			/>
 		);
@@ -449,8 +447,9 @@ export const useModals = (props: Props) => {
 		onShowHeroState,
 		onShowParty,
 		onShowReference,
-		showSourcebooks,
 		showEncounterTools,
-		showPlayerView
+		showSharing,
+		showHosting,
+		showCampaigns
 	};
 };

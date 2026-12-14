@@ -4,5 +4,8 @@ export enum TacticalMapEditMode {
 	Walls,
 	Zones,
 	Minis,
+	Lights,
+	Stickers,
+	Furniture,
 	Fog
 }

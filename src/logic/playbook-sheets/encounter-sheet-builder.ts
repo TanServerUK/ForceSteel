@@ -4,6 +4,7 @@ import { ClassicSheetBuilder } from '@/logic/classic-sheet/classic-sheet-builder
 import { CreatureLogic } from '@/logic/creature-logic';
 import { EncounterDifficultyLogic } from '@/logic/encounter-difficulty-logic';
 import { EncounterLogic } from '@/logic/encounter-logic';
+import { EncounterObjectiveLogic } from '@/logic/encounter-objective-logic';
 import { EncounterSlot } from '@/models/encounter';
 import { FactionType } from '@/enums/faction-type';
 import { FeatureType } from '@/enums/feature-type';
@@ -16,21 +17,24 @@ import { SheetFormatter } from '@/logic/classic-sheet/sheet-formatter';
 import { Sourcebook } from '@/models/sourcebook';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { Utils } from '@/utils/utils';
+import { getEncounterGroupColor } from '@/data/encounter-group-colors';
 
 export class EncounterSheetBuilder {
-	static buildEncounterSheet = (encounter: Encounter, sourcebooks: Sourcebook[], heroes: Hero[], options: Options): EncounterSheet => {
+	static buildEncounterSheet = (encounter: Encounter, sourcebooks: Sourcebook[], heroes: Hero[], settings: Options): EncounterSheet => {
+		const options = OptionsLogic.forEncounter(settings, encounter);
 		const heroCount = OptionsLogic.getHeroCount(options, heroes);
-		const strength = EncounterDifficultyLogic.getStrength(encounter, sourcebooks, heroCount);
-		const difficulty = EncounterDifficultyLogic.getDifficulty(strength, options, heroes);
-		const victories = EncounterDifficultyLogic.getVictories(difficulty);
+		const assessment = EncounterDifficultyLogic.assessForOptions(encounter, sourcebooks, options, heroes);
+		const strength = assessment.strength;
+		const difficulty = assessment.difficulty;
+		const victories = assessment.victories;
 
 		const sheet: EncounterSheet = {
 			id: encounter.id,
 			name: encounter.name,
 			description: encounter.description,
-			heroCount: options.heroCount,
-			heroLvl: options.heroLevel,
-			heroVictories: options.heroVictories,
+			heroCount: heroCount,
+			heroLvl: OptionsLogic.getHeroLevel(options, heroes),
+			heroVictories: OptionsLogic.getHeroVictories(options, heroes),
 			difficulty: difficulty.toString(),
 			encounterVictories: victories,
 			encounterEv: strength
@@ -41,11 +45,10 @@ export class EncounterSheetBuilder {
 			return `### ${note.name}\n${description}`;
 		}).join('\n\n');
 
-		/* eslint-disable @typescript-eslint/no-deprecated */
-		sheet.objective = encounter.objective?.name;
-		sheet.successCondition = encounter.objective?.successCondition;
-		sheet.failureCondition = encounter.objective?.failureCondition;
-		/* eslint-enable @typescript-eslint/no-deprecated */
+		const objective = encounter.objective ? EncounterObjectiveLogic.getObjective(encounter.objective.objectiveID) : null;
+		sheet.objective = EncounterObjectiveLogic.getSummary(encounter) || undefined;
+		sheet.successCondition = objective?.successCondition;
+		sheet.failureCondition = objective?.failureCondition;
 
 		sheet.groups = encounter.groups.map(g => this.buildEncounterGroupSheet(g, sourcebooks));
 
@@ -146,6 +149,14 @@ export class EncounterSheetBuilder {
 			slots: adjustedSlots,
 			groupEv: group.faction === FactionType.Ally ? -groupEv : groupEv
 		};
+
+		const color = getEncounterGroupColor(group.color);
+		if (color) {
+			sheet.color = { name: color.name, value: color.value };
+		}
+		if (group.arrivesInRound) {
+			sheet.arrivesInRound = group.arrivesInRound;
+		}
 
 		return sheet;
 	};

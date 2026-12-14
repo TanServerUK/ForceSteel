@@ -52,3 +52,36 @@
 		gap: 5px;
 	}
 }
+
+.reinforcement-caption {
+	font-size: 13px;
+	color: var(--fs-text-muted);
+}
+
+// On a narrow screen the rescale button drops under the text rather than squeezing it
+.rescale-notice {
+	flex-wrap: wrap;
+	row-gap: 8px;
+
+	.ant-alert-section {
+		flex: 1 1 220px;
+	}
+
+	.ant-alert-actions {
+		margin-inline-start: auto;
+	}
+}
+
+// The result and the finish button sit together inside the alert, which grows to fit them
+.encounter-run-panel .initiative-button.victory-alert {
+	height: auto;
+	min-height: 60px;
+	align-items: flex-start;
+
+	.victory-content {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 6px;
+	}
+}

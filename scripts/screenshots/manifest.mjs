@@ -1,11 +1,18 @@
 /**
- * The screenshots to capture, one entry per file in src/assets/screenshots.
+ * The help screenshots to capture, one entry per file in src/assets/help.
+ *
+ * Each shot is named after the help topic it illustrates (see src/data/help). Help shots are
+ * mostly the whole screen, so a reader can see where a feature lives, rather than a tight crop.
  *
  * Each shot supports:
- *   name          output filename, without the .png extension
+ *   name          output filename, without the .png extension - the topic's ID
  *   route         hash route to open, or a function of the seeded state
  *   viewport      CSS pixel size the app is laid out at (default 1200x900)
- *   prepare       async (page) => {} - clicks, hovers, whatever gets the UI into shape
+ *   outputWidth   width of the saved image (default 900, the most the help page shows)
+ *   localStorage  { key: value } to put in localStorage before the app boots, or a function of
+ *                 the seeded state; values that aren't strings are JSON-encoded
+ *   options       { key: value } to override in the seeded Options, for screens laid out by them
+ *   prepare       async (page, settle) => {} - clicks, hovers, whatever gets the UI into shape
  *   highlight     selector(s) to draw the red callout box around
  *   clip          selector to crop to (default: the whole viewport)
  *   clipPadding   pixels of breathing room around the clip selector (default 0)
@@ -31,6 +38,23 @@ const heroPanelViewport = { width: 1200, height: 720 };
 
 // The session screen keeps everything that's been started in one segmented strip
 const selectSessionItem = name => async page => page.locator('.session-page-content-selector').getByText(name, { exact: true }).click();
+
+// Maps open zoomed to fit, which in a screenshot-sized window is too small for the floor
+// textures to be drawn (they need 16px squares), so zoom in with the + button in Map mode's Zoom popover
+const zoomMapIn = steps => async (page, settle) => {
+	await page.locator('.top-toolbar .ant-segmented-item', { hasText: /^Map$/ }).first().click();
+	await settle();
+	const zoomButton = page.locator('.top-toolbar').getByRole('button', { name: 'Zoom' });
+	await zoomButton.click();
+	await settle();
+	const zoomIn = page.locator('.ant-popover:not(.ant-popover-hidden) .number-spin .spin-buttons').last().locator('.spin-button');
+	for (let n = 0; n < steps; n++) {
+		await zoomIn.click();
+	}
+	// Close the popover, so it isn't in the shot
+	await zoomButton.click();
+	await settle();
+};
 
 // Library element pages and the hero sheet share an icon-only view selector in the header,
 // where the second option is always the printable Classic view
@@ -65,178 +89,256 @@ const openAddSection = title => async (page, settle) => {
 	await page.locator('.ant-collapse-header', { hasText: title }).click();
 };
 
+const heroView = state => `/hero/view/${state.heroes.troubadour.id}`;
+const heroEdit = page => state => `/hero/edit/${state.heroes.troubadour.id}/${page}`;
+const heroFolder = state => `/hero/${encodeURIComponent(state.party)}`;
+
+// Panels that open in a drawer are cropped to the drawer, and shown at its own width - the
+// rest of the screen is dimmed behind it, and only makes the panel harder to read
+const drawer = { viewport: heroPanelViewport, clip: heroPanelDrawer, clipAvoid: appChrome, outputWidth: 500 };
+
+// Popovers and view selectors have tooltips that would otherwise be caught in the shot
+const moveMouseAway = async page => page.mouse.move(0, 0);
+
+const clickTab = name => async page => page.locator('.ant-segmented-item, .ant-tabs-tab', { hasText: name }).first().click();
+
+const clickHeader = name => async page => page.locator('.app-header').getByRole('button', { name: name }).click();
+
+// The monster builder opens on the group, so the monster has to be picked from the dropdown
+// before its own tabs appear
+const pickMonster = async (page, settle) => {
+	await page.locator('.ant-select').first().click();
+	await settle();
+	await page.locator('.ant-select-item-option').nth(1).click();
+	await settle();
+};
+
 export const shots = [
+	// #region Getting Started
+
 	{
-		name: 'hero-sheet-interactive',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		// The view selector renders after the rest of the header, and highlighting doesn't wait
-		prepare: async page => page.locator(viewSelector).waitFor(),
-		highlight: '.app-header .ant-segmented'
+		name: 'welcome',
+		route: '/',
+		// The recently viewed list only shows once something's been opened
+		localStorage: state => ({
+			'forgesteel-recent': [
+				{ type: 'hero', id: state.heroes.troubadour.id },
+				{ type: 'element', kind: 'kit', id: state.homebrew.kit },
+				{ type: 'element', kind: 'ancestry', id: 'ancestry-dwarf' },
+				{ type: 'element', kind: 'class', id: 'class-fury' }
+			]
+		})
 	},
 	{
-		name: 'hero-sheet-classic',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		// The classic sheet is a fixed-width page, and needs the room
-		viewport: { width: 1500, height: 1000 },
-		// The view selector is icon-only, so it has to be picked out by position
-		prepare: async page => page.locator('.app-header .ant-segmented-item').nth(1).click(),
-		highlight: '.app-header .ant-segmented'
+		name: 'getting-around',
+		route: heroFolder,
+		highlight: [ '.navigation-buttons-panel', '.app-footer > .ant-space' ]
+	},
+
+	// #endregion
+
+	// #region Building a Hero
+
+	{
+		name: 'builder-ancestry',
+		route: heroEdit('ancestry')
 	},
 	{
-		name: 'hero-state',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		prepare: openHeroPanel('Resources'),
-		viewport: heroPanelViewport,
-		clip: heroPanelDrawer,
-		clipAvoid: appChrome
+		name: 'builder-culture',
+		route: heroEdit('culture')
 	},
 	{
-		name: 'hero-resource-frequency',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		// The first gain is tagged 'start' and resets every Per Round gain when claimed, rather
-		// than marking itself used - claim the second gain instead so the shot actually shows
-		// the frequency pill next to a dimmed, already-used gain
+		name: 'builder-career',
+		route: heroEdit('career')
+	},
+	{
+		name: 'builder-class',
+		route: heroEdit('class'),
+		// The choices are folded away by level; open the first group, which runs well down the page
+		viewport: { width: 1200, height: 1300 },
+		prepare: async page => page.getByText('Class Choices', { exact: true }).click()
+	},
+	{
+		name: 'builder-complication',
+		route: heroEdit('complication')
+	},
+	{
+		name: 'builder-selections',
+		route: heroEdit('selections')
+	},
+	{
+		name: 'builder-choices',
+		route: heroEdit('selections'),
+		// Advanced shows each skill and language feature as its own choice
+		prepare: async page => page.locator('.ant-switch').last().click()
+	},
+	{
+		name: 'hero-tutorial',
+		...drawer,
+		route: heroView,
 		prepare: async (page, settle) => {
-			await openHeroPanel('Resources')(page);
+			await openHeroOverflow('Hero Options')(page, settle);
 			await settle();
-			await page.locator('.gain-btn').nth(1).click();
-			await settle();
-			await page.mouse.move(0, 0);
-		},
-		viewport: heroPanelViewport,
-		clip: heroPanelDrawer,
-		clipAvoid: appChrome
+			await page.locator('.hero-tutorial-panel .ant-switch').click();
+		}
+	},
+
+	// #endregion
+
+	// #region Playing a Hero
+
+	{
+		name: 'hero-list',
+		route: heroFolder
+	},
+	{
+		name: 'hero-create',
+		route: heroFolder,
+		prepare: clickHeader('Add')
+	},
+	{
+		name: 'hero-builder',
+		route: heroEdit('class')
+	},
+	{
+		name: 'hero-sourcebooks',
+		route: heroEdit('start')
+	},
+	{
+		name: 'hero-details',
+		route: heroEdit('details')
+	},
+	{
+		name: 'hero-sheet',
+		route: heroView
+	},
+	{
+		name: 'hero-rolls',
+		...drawer,
+		route: heroView,
+		// The copies in the left rail sit under a hover-reveal overlay, so click the centre column's
+		prepare: async page => page.locator('.stats-row.clickable', { hasText: 'Might' }).first().click()
+	},
+	{
+		name: 'hero-resources',
+		...drawer,
+		route: heroView,
+		prepare: openHeroPanel('Resources')
 	},
 	{
 		name: 'hero-vitals',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		prepare: openHeroPanel('Vitals'),
-		viewport: heroPanelViewport,
-		clip: heroPanelDrawer,
-		clipAvoid: appChrome
+		...drawer,
+		route: heroView,
+		prepare: openHeroPanel('Vitals')
 	},
 	{
-		name: 'hero-sheet-inventory',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		prepare: openHeroPanel('Inventory'),
-		viewport: heroPanelViewport,
-		clip: heroPanelDrawer,
-		clipAvoid: appChrome
+		name: 'hero-inventory',
+		...drawer,
+		route: heroView,
+		prepare: openHeroPanel('Inventory')
 	},
 	{
-		name: 'hero-sheet-projects',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		prepare: openHeroPanel('Projects'),
-		viewport: heroPanelViewport,
-		clip: heroPanelDrawer,
-		clipAvoid: appChrome
+		name: 'hero-projects',
+		...drawer,
+		route: heroView,
+		prepare: openHeroPanel('Projects')
 	},
 	{
-		name: 'hero-sheet-customize',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		prepare: openHeroOverflow('Customize'),
-		viewport: heroPanelViewport,
-		clip: heroPanelDrawer,
-		clipAvoid: appChrome
+		name: 'hero-titles',
+		...drawer,
+		route: heroView,
+		prepare: openHeroOverflow('Titles')
 	},
 	{
-		name: 'hero-sheet-retinue',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		// The hero panel's tab strip is a Segmented control, and 'Retinue' also appears in the
-		// sidebar - the first match is the one in the tab strip
-		prepare: async page => page.locator('.ant-segmented-item:has-text("Retinue")').first().click(),
-		// nth=0 because 'Retinue' also appears in the sidebar, and every match gets a box
-		highlight: '.ant-segmented-item:has-text("Retinue") >> nth=0'
+		name: 'hero-notes',
+		...drawer,
+		route: heroView,
+		prepare: openHeroOverflow('Notes')
 	},
 	{
-		name: 'hero-roll',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		// Rolls are made by clicking the characteristic you're rolling against. The copies in the
-		// left rail are hover-reveal - they sit under a .ghost overlay with pointer-events: none -
-		// so this clicks the tile in the centre column instead.
-		prepare: async page => page.locator('.stats-row.clickable', { hasText: 'Might' }).first().click(),
-		viewport: heroPanelViewport,
-		clip: heroPanelDrawer,
-		clipAvoid: appChrome
+		name: 'hero-respite',
+		...drawer,
+		route: heroView,
+		prepare: openHeroOverflow('Take a Respite')
 	},
 	{
-		name: 'library',
-		route: '/library/ancestry'
-	},
-	{
-		name: 'sourcebooks',
-		route: '/library/ancestry',
-		prepare: async page => page.getByRole('button', { name: 'Sourcebooks' }).click()
-	},
-	{
-		name: 'session-encounter',
-		route: '/session/director',
-		prepare: selectSessionItem('Goblin Ambush')
-	},
-	{
-		name: 'session-montage',
-		route: '/session/director',
-		prepare: selectSessionItem('Fight Fire')
-	},
-	{
-		name: 'session-negotiation',
-		route: '/session/director',
-		prepare: selectSessionItem('Bandit Chief')
-	},
-	{
-		name: 'session-counter',
-		route: '/session/director',
-		prepare: selectSessionItem('Reinforcements')
-	},
-	{
-		name: 'session-multiple',
-		route: '/session/director',
-		prepare: selectSessionItem('Goblin Ambush'),
-		highlight: '.session-page-content-selector .ant-segmented'
-	},
-	{
-		name: 'navigation',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		clip: '.app-footer',
-		clipPadding: 6,
-		highlight: '.navigation-buttons-panel'
-	},
-
-	// #region Hero builder
-
-	{
-		name: 'hero-pregens',
-		route: '/',
+		name: 'hero-customize',
+		...drawer,
+		// The menu opens in a second drawer, on top of the first
+		clip: '.ant-drawer-content-wrapper >> nth=-1',
+		viewport: { width: 1200, height: 1000 },
+		route: heroView,
+		// The list of customizations is short; the menu of things to add is the useful part
 		prepare: async (page, settle) => {
-			await page.getByRole('button', { name: 'Use a Premade Hero' }).click();
+			await openHeroOverflow('Customize')(page, settle);
 			await settle();
+			await page.locator('.ant-drawer .header-text-panel button').first().click();
 		}
 	},
 	{
-		name: 'hero-random',
-		route: '/hero',
+		name: 'hero-options',
+		...drawer,
+		route: heroView,
+		prepare: openHeroOverflow('Hero Options')
+	},
+	{
+		name: 'hero-retinue',
+		route: heroView,
+		// 'Retinue' is also in the sidebar; the first match is the tab strip
+		prepare: async page => page.locator('.ant-segmented-item:has-text("Retinue")').first().click()
+	},
+	{
+		name: 'hero-classic',
+		route: heroView,
+		// The classic sheet is a fixed-width page, and needs the room
+		viewport: { width: 1500, height: 1000 },
 		prepare: async (page, settle) => {
-			await page.getByRole('button', { name: 'Add' }).click();
+			await switchToClassic(page);
 			await settle();
-			// The dropdown keeps realigning itself, so it never reads as stable to Playwright;
-			// the item is visible and correct, so click it without the stability check
-			await page.getByText('Generate a Random Hero', { exact: true }).click({ force: true });
+			await moveMouseAway(page);
+		},
+		highlight: viewSelector
+	},
+	{
+		name: 'hero-export',
+		route: heroView,
+		prepare: async (page, settle) => {
+			await clickHeader('Export')(page);
+			await settle();
+			await moveMouseAway(page);
 		}
 	},
 	{
-		name: 'hero-folder',
-		// A bare '/hero' leaves no folder selected, and the heroes all live in a named folder -
-		// the tab strip would highlight fine but the list underneath would be empty
-		route: state => `/hero/${encodeURIComponent(state.party)}`,
-		highlight: '.section-header'
+		name: 'hero-features',
+		route: heroView,
+		prepare: async page => page.locator('.ant-segmented-item:has-text("Features")').first().click()
 	},
 	{
-		name: 'hero-edit',
-		route: state => `/hero/edit/${state.heroes.troubadour.id}/class`
+		name: 'hero-abilities',
+		route: heroView,
+		prepare: async page => page.locator('.ant-segmented-item:has-text("Mains")').first().click()
 	},
 	{
-		name: 'hero-edit-sourcebooks',
-		route: state => `/hero/edit/${state.heroes.troubadour.id}/start`
+		name: 'hero-followers',
+		...drawer,
+		route: heroView,
+		prepare: async (page, settle) => {
+			await openHeroPanel('Resources')(page);
+			await settle();
+			await page.locator('.ant-drawer button', { hasText: 'Add an artisan' }).scrollIntoViewIfNeeded();
+		}
+	},
+	{
+		name: 'hero-mobile',
+		route: heroView,
+		viewport: { width: 390, height: 844 },
+		outputWidth: 390
+	},
+	{
+		name: 'party',
+		...drawer,
+		route: heroFolder,
+		prepare: clickHeader('Party')
 	},
 
 	// #endregion
@@ -244,164 +346,394 @@ export const shots = [
 	// #region Library
 
 	{
-		name: 'library-beastheart',
-		route: '/library/class/class-beastheart',
-		clip: '.class-panel'
+		name: 'library',
+		route: '/library/class/class-tactician'
 	},
 	{
-		name: 'library-summoner',
-		route: '/library/class/class-summoner',
-		clip: '.class-panel'
+		name: 'library-element',
+		// A homebrew element, so the header has the full set of buttons
+		route: state => `/library/kit/${state.homebrew.kit}`,
+		highlight: '.app-header .right-section'
 	},
 	{
-		name: 'third-party',
-		route: '/library/ancestry',
-		prepare: async page => {
-			await page.getByRole('button', { name: 'Sourcebooks' }).click();
-			await page.locator('.ant-drawer').getByText('Third Party', { exact: true }).click();
+		name: 'monsters',
+		route: '/library/monster-group',
+		prepare: async (page, settle) => {
+			await page.locator('.ant-segmented-item', { hasText: /^Monsters$/ }).first().click();
+			await settle();
+			await page.getByText('Angulotl Cleaver', { exact: true }).first().click();
 		}
 	},
 	{
-		name: 'library-encounter',
-		route: state => `/library/encounter/${state.homebrew.encounter}`
-	},
-	{
-		name: 'library-encounter-classic',
-		route: state => `/library/encounter/${state.homebrew.encounter}`,
-		prepare: switchToClassic,
-		highlight: viewSelector
-	},
-	{
-		name: 'library-encounter-tools',
-		route: state => `/library/encounter/${state.homebrew.encounter}`,
-		// The tools modal covers the button that opened it, so there's nothing to call out
-		prepare: async page => page.getByRole('button', { name: 'Minis' }).click()
-	},
-	{
-		name: 'library-encounter-random',
-		route: '/library/encounter',
-		prepare: openAddSection('Generate a random encounter')
-	},
-	{
-		name: 'library-share-code',
-		route: '/library/item/item-color-cloak-blue',
-		prepare: async (page, settle) => {
-			await page.getByRole('button', { name: 'Export' }).click();
-			await settle();
+		name: 'sourcebooks',
+		route: '/library/ancestry',
+		options: {
+			showOfficialSourcebooksToolbar: true,
+			showThirdPartySourcebooksToolbar: true,
+			showHomebrewSourcebooksToolbar: true
 		},
+		highlight: '.sourcebook-toolbar'
+	},
+	{
+		name: 'share-codes',
+		route: '/library/item/item-color-cloak-blue',
+		prepare: clickHeader('Export'),
 		highlight: 'button:has-text("Copy Share Code")'
 	},
+
 	{
-		name: 'library-adventure',
-		route: state => `/library/adventure/${state.homebrew.adventure}`
+		name: 'library-ancestries',
+		route: '/library/ancestry/ancestry-dwarf',
+		prepare: clickTab('Purchased')
 	},
 	{
-		name: 'library-map',
-		route: state => `/library/tactical-map/${state.homebrew.map}`
+		name: 'library-classes',
+		route: '/library/class/class-fury',
+		prepare: clickTab('Abilities')
 	},
 	{
-		name: 'library-map-autobuild',
-		route: '/library/tactical-map',
-		prepare: openAddSection('Generate a random map')
+		name: 'library-kits',
+		route: '/library/kit/kit-mountain',
+		prepare: clickTab('Stats')
 	},
 	{
-		name: 'library-montage',
-		route: state => `/library/montage/${state.homebrew.montage}`
+		name: 'library-perks',
+		route: '/library/title/title-ancient-loremaster'
 	},
 	{
-		name: 'library-montage-classic',
-		route: state => `/library/montage/${state.homebrew.montage}`,
-		prepare: switchToClassic,
-		highlight: viewSelector
+		name: 'library-items',
+		route: '/library/item/item-authoritys-end',
+		prepare: clickTab('Crafting')
 	},
 	{
-		name: 'library-negotiation',
-		route: state => `/library/negotiation/${state.homebrew.negotiation}`
+		name: 'library-terrain',
+		route: '/library/terrain/terrain-angry-beehive'
 	},
 	{
-		name: 'library-negotiation-classic',
-		route: state => `/library/negotiation/${state.homebrew.negotiation}`,
-		prepare: switchToClassic,
-		highlight: viewSelector
+		name: 'library-print',
+		route: '/library/print/kit/core/kit-mountain'
 	},
 
 	// #endregion
 
-	// #region Homebrew editors
+	// #region Homebrew
 
 	{
-		name: 'library-encounter-builder',
-		route: state => `/library/edit/encounter/${state.homebrew.id}/${state.homebrew.encounter}`,
-		prepare: editorTab('Monsters')
+		name: 'homebrew-create',
+		route: '/library/item/item-color-cloak-blue',
+		prepare: clickHeader('Homebrew')
 	},
 	{
-		name: 'library-montage-builder',
-		route: state => `/library/edit/montage/${state.homebrew.id}/${state.homebrew.montage}`,
-		prepare: editorTab('Sections')
-	},
-	{
-		name: 'library-negotiation-builder',
-		route: state => `/library/edit/negotiation/${state.homebrew.id}/${state.homebrew.negotiation}`,
-		prepare: editorTab('Motivations')
-	},
-	{
-		name: 'monster-builder',
-		route: state => `/library/edit/monster-group/${state.homebrew.id}/${state.homebrew.monsterGroup}/${state.homebrew.monster}`,
-		// The builder opens on the group even when the URL names a monster, so the monster has
-		// to be picked from the dropdown before the per-monster tabs - and the similar-monster
-		// guidance this tip is about - become available
-		prepare: async (page, settle) => {
-			await page.locator('.ant-select').first().click();
-			await settle();
-			await page.locator('.ant-select-item-option').nth(1).click();
-			await settle();
-			await editorTab('Stats')(page);
-			await page.locator('.ant-tabs-tab', { hasText: 'Similar Monsters' }).click();
-		}
-	},
-	{
-		name: 'monster-builder-genesplice',
-		route: state => `/library/edit/monster-group/${state.homebrew.id}/${state.homebrew.monsterGroup}/${state.homebrew.monster}`,
-		// Genesplice is the lightning icon on the Similar Monsters panel, which is only
-		// reachable once a specific monster is picked out of the group
-		prepare: async (page, settle) => {
-			await page.locator('.ant-select').first().click();
-			await settle();
-			await page.locator('.ant-select-item-option').nth(1).click();
-			await settle();
-			await editorTab('Stats')(page);
-			await page.locator('.ant-tabs-tab', { hasText: 'Similar Monsters' }).click();
-			await settle();
-		},
-		highlight: '.header-text-panel:has-text("Similar Monsters") button:has(.anticon-thunderbolt)'
-	},
-	{
-		name: 'homebrew',
+		name: 'homebrew-editor',
 		route: state => `/library/edit/kit/${state.homebrew.id}/${state.homebrew.kit}`,
 		prepare: editorTab('Damage')
 	},
 	{
-		name: 'homebrew-kit-tuning',
+		name: 'kit-tuning',
 		route: state => `/library/edit/kit/${state.homebrew.id}/${state.homebrew.kit}`,
 		prepare: editorTab('Tuning')
+	},
+	{
+		name: 'monster-builder',
+		route: state => `/library/edit/monster-group/${state.homebrew.id}/${state.homebrew.monsterGroup}/${state.homebrew.monster}`,
+		prepare: async (page, settle) => {
+			await pickMonster(page, settle);
+			await editorTab('Stats')(page);
+			await page.locator('.ant-tabs-tab', { hasText: 'Similar Monsters' }).click();
+		}
+	},
+	{
+		name: 'homebrew-sourcebook',
+		...drawer,
+		route: '/library/ancestry',
+		options: {
+			showHomebrewSourcebooksToolbar: true
+		},
+		prepare: async page => page.locator('.sourcebook-toolbar-sourcebook', { hasText: 'My Homebrew' }).click()
+	},
+	{
+		name: 'homebrew-feature',
+		route: state => `/library/edit/ancestry/${state.homebrew.id}/${state.homebrew.ancestry}`,
+		prepare: async (page, settle) => {
+			await editorTab('Signature Traits')(page);
+			await settle();
+			await page.locator('.ancestry-edit-panel .ant-collapse-header').first().click();
+		}
+	},
+	{
+		name: 'homebrew-ability',
+		route: state => `/library/edit/kit/${state.homebrew.id}/${state.homebrew.kit}`,
+		prepare: async (page, settle) => {
+			await editorTab('Features')(page);
+			await settle();
+			await page.locator('.kit-edit-panel .ant-collapse-header').first().click();
+			await settle();
+			// The feature's Details tab holds the ability editor itself
+			await page.locator('.kit-edit-panel .ant-tabs-tab', { hasText: 'Details' }).last().click();
+			await settle();
+			await page.locator('.kit-edit-panel .ant-collapse-header').last().click();
+		}
+	},
+	{
+		name: 'homebrew-ancestry',
+		route: state => `/library/edit/ancestry/${state.homebrew.id}/${state.homebrew.ancestry}`,
+		prepare: async (page, settle) => {
+			await editorTab('Purchased Traits')(page);
+			await settle();
+			await editorTab('Cherry Pick')(page);
+		}
+	},
+	{
+		name: 'homebrew-class',
+		route: state => `/library/edit/class/${state.homebrew.id}/${state.homebrew.class}`,
+		prepare: editorTab('Details')
+	},
+	{
+		name: 'homebrew-item',
+		route: state => `/library/edit/item/${state.homebrew.id}/${state.homebrew.item}`,
+		prepare: editorTab('Levels')
+	},
+	{
+		name: 'homebrew-monster-group',
+		route: state => `/library/edit/monster-group/${state.homebrew.id}/${state.homebrew.monsterGroup}`,
+		prepare: editorTab('Malice')
+	},
+	{
+		name: 'homebrew-terrain',
+		route: state => `/library/edit/terrain/${state.homebrew.id}/${state.homebrew.terrain}`,
+		prepare: editorTab('Stats')
+	},
+	{
+		name: 'extensions',
+		route: '/library/class/class-tactician',
+		prepare: clickHeader('Homebrew'),
+		highlight: 'button:has-text("Create Extension")'
 	},
 
 	// #endregion
 
-	// #region App chrome
+	// #region Directors: Prep Time
 
 	{
-		name: 'footer',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		clip: '.app-footer',
-		clipPadding: 6,
-		highlight: footerButton('About')
+		name: 'encounters',
+		route: state => `/library/encounter/${state.homebrew.encounter}`
 	},
 	{
-		name: 'footer-reference',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		// Opens on the Rules tab by default - switch to Conditions so the shot shows something
-		// more useful than a bare topic list
+		name: 'encounter-builder',
+		route: state => `/library/edit/encounter/${state.homebrew.id}/${state.homebrew.encounter}`,
+		prepare: editorTab('Monsters')
+	},
+	{
+		name: 'encounter-difficulty',
+		route: state => `/library/edit/encounter/${state.homebrew.id}/${state.homebrew.encounter}`,
+		prepare: editorTab('Monsters'),
+		highlight: '.encounter-difficulty-bar'
+	},
+	{
+		name: 'encounter-groups',
+		route: '/session/director',
+		prepare: selectSessionItem('Goblin Ambush'),
+		highlight: '.encounter-group >> nth=0'
+	},
+	{
+		name: 'encounter-objectives',
+		route: state => `/library/edit/encounter/${state.homebrew.id}/${state.homebrew.encounter}`,
+		prepare: async (page, settle) => {
+			await editorTab('Objective')(page);
+			await settle();
+			// Make the goblin underboss the designated foe, which makes the encounter a step easier
+			const panel = page.locator('.encounter-objective-edit-panel');
+			await panel.locator('.ant-select').first().click();
+			await settle();
+			await page.locator('.ant-select-dropdown:visible .ant-select-item-option', { hasText: 'Defeat a Specific Foe' }).click();
+			await settle();
+			await panel.locator('.ant-select').nth(1).click();
+			await settle();
+			await page.locator('.ant-select-dropdown:visible .ant-select-item-option', { hasText: 'Goblin Underboss' }).click();
+			await settle();
+			await page.keyboard.press('Escape');
+			await settle();
+			await moveMouseAway(page);
+		},
+		highlight: '.encounter-objective-edit-panel'
+	},
+	{
+		name: 'encounter-random',
+		route: '/library/encounter',
+		prepare: openAddSection('Generate a random encounter')
+	},
+	{
+		name: 'montages',
+		route: state => `/library/edit/montage/${state.homebrew.id}/${state.homebrew.montage}`,
+		prepare: editorTab('Sections')
+	},
+	{
+		name: 'negotiations',
+		route: state => `/library/edit/negotiation/${state.homebrew.id}/${state.homebrew.negotiation}`,
+		prepare: editorTab('Motivations')
+	},
+	{
+		name: 'maps',
+		route: state => `/library/edit/tactical-map/${state.homebrew.id}/${state.homebrew.map}`,
+		prepare: async (page, settle) => {
+			await zoomMapIn(2)(page, settle);
+			await moveMouseAway(page);
+		}
+	},
+	{
+		name: 'adventures',
+		route: state => `/library/adventure/${state.homebrew.adventure}`
+	},
+
+	// #endregion
+
+	// #region Directors: Game Time
+
+	{
+		name: 'session',
+		route: '/session/director',
+		prepare: async (page, settle) => {
+			await selectSessionItem('Goblin Ambush')(page);
+			await settle();
+			await clickHeader('Start')(page);
+		}
+	},
+	{
+		name: 'run-encounter',
+		route: '/session/director',
+		prepare: selectSessionItem('Goblin Ambush')
+	},
+	{
+		name: 'run-montage',
+		route: '/session/director',
+		prepare: selectSessionItem('Fight Fire')
+	},
+	{
+		name: 'run-negotiation',
+		route: '/session/director',
+		prepare: selectSessionItem('Bandit Chief')
+	},
+	{
+		name: 'run-turns',
+		route: '/session/director',
+		prepare: async (page, settle) => {
+			await selectSessionItem('Goblin Ambush')(page);
+			await settle();
+			await page.getByText('Click here to set initiative').first().click();
+		}
+	},
+	{
+		name: 'run-combatant',
+		route: '/session/director',
+		prepare: async (page, settle) => {
+			await selectSessionItem('Goblin Ambush')(page);
+			await settle();
+			await page.locator('.combatant-name', { hasText: 'Goblin Assassin 1' }).first().click();
+		}
+	},
+	{
+		name: 'run-minions',
+		route: '/session/director',
+		prepare: async (page, settle) => {
+			await selectSessionItem('Goblin Ambush')(page);
+			await settle();
+			await page.locator('.encounter-group', { hasText: 'Minions' }).first().locator('.stamina-column').first().click();
+		}
+	},
+	{
+		name: 'run-malice',
+		route: '/session/director',
+		prepare: async (page, settle) => {
+			await selectSessionItem('Goblin Ambush')(page);
+			await settle();
+			// The Malice tab only appears while a monster group is taking its turn
+			await page.getByText('Click here to set initiative').first().click();
+			await settle();
+			await page.locator('.ant-drawer, .ant-modal').getByRole('button', { name: 'Monsters' }).click();
+			await settle();
+			// Choosing initiative leaves the panel open, ready to pick who goes first
+			await page.locator('.ant-drawer, .ant-modal').getByText('Group 1', { exact: true }).first().click();
+			await settle();
+			if (await page.locator('.ant-drawer-mask').isVisible()) {
+				await page.keyboard.press('Escape');
+				await settle();
+			}
+			await page.getByRole('button', { name: 'Show Sidebar' }).click();
+			await settle();
+			await page.locator('.ant-tabs-tab', { hasText: 'Malice' }).last().click();
+		}
+	},
+	{
+		name: 'run-terrain',
+		route: '/session/director',
+		prepare: async (page, settle) => {
+			await selectSessionItem('Goblin Ambush')(page);
+			await settle();
+			await page.locator('.ant-tabs-tab', { hasText: 'Terrain' }).first().click();
+		}
+	},
+	{
+		name: 'run-sidebar',
+		route: '/session/director',
+		prepare: async (page, settle) => {
+			await selectSessionItem('Goblin Ambush')(page);
+			await settle();
+			await page.getByRole('button', { name: 'Show Sidebar' }).click();
+			await settle();
+			await page.locator('.ant-tabs-tab', { hasText: 'Reminders' }).last().click();
+		}
+	},
+	{
+		name: 'run-minis',
+		route: '/session/director',
+		prepare: async (page, settle) => {
+			await selectSessionItem('Goblin Ambush')(page);
+			await settle();
+			await page.getByRole('button', { name: 'Minis' }).first().click();
+		}
+	},
+	{
+		name: 'counters',
+		route: '/session/director',
+		prepare: selectSessionItem('Reinforcements')
+	},
+	{
+		name: 'run-map',
+		route: '/session/director',
+		prepare: async (page, settle) => {
+			await selectSessionItem('The Sunken Vault')(page);
+			await settle();
+			await zoomMapIn(2)(page, settle);
+			await page.locator('.ant-segmented-item', { hasText: /^Minis$/ }).first().click();
+			await settle();
+			await page.locator('.ant-segmented-item', { hasText: /^Add$/ }).first().click();
+			await settle();
+			await page.getByRole('button', { name: 'Scatter' }).click();
+		}
+	},
+	{
+		name: 'second-screen',
+		...drawer,
+		route: '/session/director',
+		prepare: async (page, settle) => {
+			await selectSessionItem('Goblin Ambush')(page);
+			await settle();
+			// The Sharing button only appears once a second screen is open, so open one alongside
+			const secondScreen = await page.context().newPage();
+			await secondScreen.goto(page.url().replace(/#.*$/, '#/session/second-screen'));
+			await page.locator('.app-header').getByRole('button', { name: 'Sharing' }).waitFor();
+			await clickHeader('Sharing')(page);
+		}
+	},
+
+	// #endregion
+
+	// #region Tools and Settings
+
+	{
+		name: 'reference',
+		...drawer,
+		route: heroView,
 		prepare: async (page, settle) => {
 			await clickFooter('Reference')(page);
 			await settle();
@@ -409,9 +741,28 @@ export const shots = [
 		}
 	},
 	{
-		name: 'footer-settings',
-		route: state => `/hero/view/${state.heroes.troubadour.id}`,
-		prepare: clickFooter('Settings')
+		name: 'settings',
+		...drawer,
+		route: heroView,
+		prepare: async (page, settle) => {
+			await clickFooter('Settings')(page);
+			await settle();
+			await page.locator('.ant-collapse-header', { hasText: 'Appearance' }).click();
+		}
+	},
+	{
+		name: 'backup',
+		route: '/backup'
+	},
+	{
+		name: 'clocktower',
+		route: '/clocktower'
+	},
+	{
+		name: 'about',
+		...drawer,
+		route: heroView,
+		prepare: clickFooter('About')
 	}
 
 	// #endregion

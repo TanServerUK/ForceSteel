@@ -1,9 +1,9 @@
 import { ErrorBoundary } from '@/components/controls/error-boundary/error-boundary';
 import { MapItemStyle } from '@/components/panels/elements/tactical-map-panel/tactical-map-panel';
 import { MapTile } from '@/models/tactical-map';
-import { Markdown } from '@/components/controls/markdown/markdown';
-import { Popover } from 'antd';
+import { NotesPopover } from '@/components/panels/elements/tactical-map-panel/notes-popover/notes-popover';
 import { TacticalMapDisplayType } from '@/enums/tactical-map-display-type';
+import { useGridDrag } from '@/hooks/use-grid-drag';
 
 import './map-tile.scss';
 
@@ -13,19 +13,32 @@ interface Props {
 	selectable: boolean;
 	selected: boolean;
 	style: MapItemStyle;
+	squareSize: number;
+	moveTile: (dx: number, dy: number) => void;
 	selectTile: (tile: MapTile) => void;
 	updateTile: (tile: MapTile) => void;
 }
 
 export const MapTilePanel = (props: Props) => {
+	const drag = useGridDrag(props.selected && props.selectable, props.squareSize, props.moveTile);
+
 	const getContent = () => {
 		switch (props.tile.content.type) {
+			case 'texture':
+				return (
+					// Textured and colour floors are painted by the map canvas
+					<div
+						className='tile-content painted'
+						style={{
+							borderRadius: props.style.borderRadius
+						}}
+					/>
+				);
 			case 'color':
 				return (
 					<div
-						className='tile-content'
+						className='tile-content painted'
 						style={{
-							backgroundColor: `#${props.tile.content.color}`,
 							borderRadius: props.style.borderRadius
 						}}
 					/>
@@ -90,10 +103,11 @@ export const MapTilePanel = (props: Props) => {
 
 	return (
 		<ErrorBoundary>
-			<Popover content={props.tile.notes ? <Markdown text={props.tile.notes} /> : null}>
+			<NotesPopover notes={props.tile.notes}>
 				<div
 					className={className}
-					style={props.style}
+					style={{ ...props.style, ...drag.style }}
+					{...drag.handlers}
 					onClick={e => {
 						if (props.selectable) {
 							e.stopPropagation();
@@ -103,7 +117,7 @@ export const MapTilePanel = (props: Props) => {
 				>
 					{getContent()}
 				</div>
-			</Popover>
+			</NotesPopover>
 		</ErrorBoundary>
 	);
 };

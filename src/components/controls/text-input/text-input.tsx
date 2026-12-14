@@ -24,12 +24,26 @@ export const TextInput = (props: Props) => {
 	);
 
 	// Only report upwards when the debounced value settles - depending on the callback too would
-	// re-notify the parent every time it re-renders with a fresh inline handler
+	// re-notify the parent every time it re-renders with a fresh inline handler.
+	// Skip it when the value is what the parent already has (as it is on mount), or the parent
+	// would see an edit nobody made
 	useEffect(
-		() => props.onChange(debouncedValue),
+		() => {
+			if (debouncedValue !== props.value) {
+				props.onChange(debouncedValue);
+			}
+		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[ debouncedValue ]
 	);
+
+	// Leaving the field reports straight away. Whatever is clicked next (a save button, another element to edit)
+	// has to see what was typed, and may take this field off the page before the debounce settles
+	const reportNow = () => {
+		if (value !== props.value) {
+			props.onChange(value);
+		}
+	};
 
 	return (
 		<Input
@@ -41,6 +55,7 @@ export const TextInput = (props: Props) => {
 			suffix={props.suffix}
 			style={props.style}
 			onChange={e => setValue(e.target.value)}
+			onBlur={reportNow}
 		/>
 	);
 };

@@ -2,11 +2,18 @@
 	flex: 0 0 50px;
 	padding: 0 20px;
 	background-color: var(--fs-chrome);
-	border-top: 1px solid var(--fs-border);
+	border-top: 1px solid var(--fs-chrome-edge);
+	color: var(--fs-chrome-text);
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 15px;
+
+	// On phones the buttons are icon-only, and five of them in the navigation bar leave little room
+	&.compact {
+		padding: 0 6px;
+		gap: 6px;
+	}
 
 	.logo-icon {
 		height: 18px;
@@ -27,6 +34,32 @@
 
 		.ant-divider-vertical {
 			margin-inline: 1px;
+		}
+	}
+
+	.app-footer-status {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	// A joined player's connection, beside their navigation
+	.app-footer-joined {
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.player-connection-status {
+		font-size: 12px;
+
+		&.reconnecting,
+		&.away,
+		&.removed,
+		&.stopped {
+			font-weight: 600;
 		}
 	}
 

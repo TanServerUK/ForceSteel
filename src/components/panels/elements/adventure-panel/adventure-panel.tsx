@@ -1,10 +1,10 @@
+import { HeaderTag, HeaderText } from '@/components/controls/header-text/header-text';
 import { Sourcebook, SourcebookElementKind } from '@/models/sourcebook';
 import { Adventure } from '@/models/adventure';
 import { AdventureLogic } from '@/logic/adventure-logic';
 import { Divider } from 'antd';
 import { Element } from '@/models/element';
 import { ErrorBoundary } from '@/components/controls/error-boundary/error-boundary';
-import { HeaderText } from '@/components/controls/header-text/header-text';
 import { Markdown } from '@/components/controls/markdown/markdown';
 import { PanelMode } from '@/enums/panel-mode';
 import { Plot } from '@/models/plot';
@@ -21,12 +21,24 @@ interface Props {
 	adventure: Adventure;
 	sourcebooks: Sourcebook[];
 	mode?: PanelMode;
+	// Set when this is shown inside a preview, where nothing may lead away from the page (see PlotPanel)
+	preview?: boolean;
 	onStart?: (kind: SourcebookElementKind, element: Element, party: string) => void;
 }
 
 export const AdventurePanel = (props: Props) => {
 	const [ currentPlot, setCurrentPlot ] = useState<Plot>(props.adventure.plot);
 	const [ selectedPlot, setSelectedPlot ] = useState<Plot | null>(null);
+
+	// Following a link can lead out of the plot on show: the links of the plot itself go to the points alongside it,
+	// one level up. So show whichever plot holds the point that was picked
+	const followLink = (plot: Plot) => {
+		const parentPlot = AdventureLogic.getPlotPointParent(props.adventure.plot, plot.id);
+		if (parentPlot) {
+			setCurrentPlot(parentPlot);
+		}
+		setSelectedPlot(plot);
+	};
 
 	const getPreview = () => {
 		if (selectedPlot) {
@@ -36,8 +48,9 @@ export const AdventurePanel = (props: Props) => {
 					adventure={props.adventure}
 					sourcebooks={props.sourcebooks}
 					mode={PanelMode.Full}
-					onSelect={setSelectedPlot}
-					onStart={props.onStart!}
+					preview={props.preview}
+					onSelect={followLink}
+					onStart={props.onStart}
 				/>
 			);
 		}
@@ -49,8 +62,9 @@ export const AdventurePanel = (props: Props) => {
 					adventure={props.adventure}
 					sourcebooks={props.sourcebooks}
 					mode={PanelMode.Full}
-					onSelect={setSelectedPlot}
-					onStart={props.onStart!}
+					preview={props.preview}
+					onSelect={followLink}
+					onStart={props.onStart}
 				/>
 			);
 		}
@@ -80,11 +94,11 @@ export const AdventurePanel = (props: Props) => {
 		);
 	};
 
-	const tags = [];
+	const tags: HeaderTag[] = [];
 	if (props.sourcebooks.length > 0) {
-		const sourcebookType = SourcebookLogic.getAdventureSourcebook(props.sourcebooks, props.adventure)?.type || SourcebookType.Official;
-		if ((sourcebookType !== SourcebookType.Official) && (sourcebookType !== SourcebookType.Featured)) {
-			tags.push(sourcebookType);
+		const sourcebook = SourcebookLogic.getAdventureSourcebook(props.sourcebooks, props.adventure);
+		if (sourcebook && (sourcebook.type !== SourcebookType.Official) && (sourcebook.type !== SourcebookType.Featured)) {
+			tags.push({ label: sourcebook.type, title: sourcebook.name });
 		}
 	}
 

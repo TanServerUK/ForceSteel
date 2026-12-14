@@ -1,9 +1,10 @@
 import { ErrorBoundary } from '@/components/controls/error-boundary/error-boundary';
 import { MapItemStyle } from '@/components/panels/elements/tactical-map-panel/tactical-map-panel';
 import { MapWall } from '@/models/tactical-map';
-import { Markdown } from '@/components/controls/markdown/markdown';
-import { Popover } from 'antd';
+import { NotesPopover } from '@/components/panels/elements/tactical-map-panel/notes-popover/notes-popover';
 import { TacticalMapDisplayType } from '@/enums/tactical-map-display-type';
+import { TacticalMapLogic } from '@/logic/tactical-map-logic';
+import { useGridDrag } from '@/hooks/use-grid-drag';
 
 import './map-wall.scss';
 
@@ -13,11 +14,17 @@ interface Props {
 	selectable: boolean;
 	selected: boolean;
 	style: MapItemStyle;
+	squareSize: number;
+	moveWall: (dx: number, dy: number) => void;
 	selectWall: (wall: MapWall) => void;
+	// While destroying walls: clicking one knocks out the square's length of it that was clicked (counted from its top or left end)
+	onDestroy?: (index: number) => void;
 	updateWall: (wall: MapWall) => void;
 }
 
 export const MapWallPanel = (props: Props) => {
+	const drag = useGridDrag(props.selected && props.selectable, props.squareSize, props.moveWall);
+
 	let className = 'map-wall-panel ' + props.display;
 	if (props.selectable) {
 		className += ' selectable';
@@ -25,47 +32,33 @@ export const MapWallPanel = (props: Props) => {
 	if (props.selected) {
 		className += ' selected';
 	}
-
-	let content = null;
-	let displayAs = props.wall.isOpenable ? 'door' : 'wall';
-	switch (props.display) {
-		case TacticalMapDisplayType.Player:
-			if (props.wall.isConcealed) {
-				displayAs = 'wall';
-			}
-			break;
-	}
-	switch (displayAs) {
-		case 'wall':
-			content = (
-				<div className='wall-content' />
-			);
-			break;
-		case 'door':
-			content = (
-				<svg className='wall-content'>
-					<rect className='outline' x='10%' y='10%' width='80%' height='80%' />
-				</svg>
-			);
-			break;
+	if (props.onDestroy) {
+		className += ' destroyable';
 	}
 
 	return (
 		<ErrorBoundary>
-			<Popover content={props.wall.notes ? <Markdown text={props.wall.notes} /> : null}>
+			<NotesPopover notes={props.wall.notes}>
 				<div
 					className={className}
-					style={props.style}
+					style={{ ...props.style, ...drag.style }}
+					{...drag.handlers}
 					onClick={e => {
+						if (props.onDestroy) {
+							e.stopPropagation();
+							const length = TacticalMapLogic.getWallLength(props.wall);
+							const rect = e.currentTarget.getBoundingClientRect();
+							const fraction = TacticalMapLogic.getWallOrientation(props.wall) === 'vertical' ? (e.clientY - rect.top) / rect.height : (e.clientX - rect.left) / rect.width;
+							props.onDestroy(Math.max(0, Math.min(length - 1, Math.floor(fraction * length))));
+							return;
+						}
 						if (props.selectable) {
 							e.stopPropagation();
 							props.selectWall(props.wall);
 						}
 					}}
-				>
-					{content}
-				</div>
-			</Popover>
+				/>
+			</NotesPopover>
 		</ErrorBoundary>
 	);
 };

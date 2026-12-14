@@ -1,21 +1,19 @@
-import { Alert, Button, Flex, Popover, Segmented, Select, Space, Upload } from 'antd';
-import { DownOutlined, DownloadOutlined, PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { Alert, Button, Drawer, Flex, Popover, Segmented, Select, Space, Upload } from 'antd';
+import { DownOutlined, DownloadOutlined, PlusOutlined, SnippetsOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { MapGeneratorLogic, MapGeneratorType } from '@/logic/map-generator-logic';
 import { Sourcebook, SourcebookElementKind } from '@/models/sourcebook';
-import { useHeroes, useHiddenSourcebookIDs, useOptions } from '@/contexts/data-context';
 import { Collections } from '@/utils/collections';
 import { DestinationSelector } from '@/components/pages/library/library-list/controls/destination-selector';
 import { Element } from '@/models/element';
+import { Encounter } from '@/models/encounter';
 import { EncounterData } from '@/data/encounter-data';
-import { EncounterDifficulty } from '@/enums/encounter-difficulty';
-import { EncounterDifficultyLogic } from '@/logic/encounter-difficulty-logic';
-import { EncounterLogic } from '@/logic/encounter-logic';
+import { EncounterGeneratePanel } from '@/components/panels/encounter-generate/encounter-generate-panel';
 import { Expander } from '@/components/controls/expander/expander';
 import { FactoryLogic } from '@/logic/factory-logic';
 import { Field } from '@/components/controls/field/field';
+import { ImportCodeModal } from '@/components/modals/import-code/import-code-modal';
 import { NumberSpin } from '@/components/controls/number-spin/number-spin';
-import { OptionsLogic } from '@/logic/options-logic';
-import { SourcebookLogic } from '@/logic/sourcebook-logic';
-import { TacticalMapLogic } from '@/logic/tactical-map-logic';
+import { useHiddenSourcebookIDs } from '@/contexts/data-context';
 import { useState } from 'react';
 
 interface Props {
@@ -30,16 +28,14 @@ interface Props {
 }
 
 export const AddBtn = (props: Props) => {
-	const [ difficulty, setDifficulty ] = useState<EncounterDifficulty>(EncounterDifficulty.Standard);
-	const [ keywords, setKeywords ] = useState<string[]>([]);
 	const [ mapImportType, setMapImportType ] = useState<'image' | 'video'>('image');
 	const [ mapImportData, setMapImportData ] = useState<string>('');
 	const [ mapImportWidth, setMapImportWidth ] = useState<number>(10);
 	const [ mapImportHeight, setMapImportHeight ] = useState<number>(5);
-	const [ mapGenerateType, setMapGenerateType ] = useState<'dungeon' | 'cavern'>('dungeon');
+	const [ mapGenerateType, setMapGenerateType ] = useState<MapGeneratorType>('dungeon');
 	const [ mapGenerateSize, setMapGenerateSize ] = useState<number>(5);
-	const options = useOptions();
-	const heroes = useHeroes();
+	const [ mapGenerateVariant, setMapGenerateVariant ] = useState<string | undefined>(undefined);
+	const [ codeVisible, setCodeVisible ] = useState<boolean>(false);
 	const hiddenSourcebookIDs = useHiddenSourcebookIDs();
 	const visibleSourcebooks = props.sourcebooks.filter(sb => !hiddenSourcebookIDs.includes(sb.id));
 
@@ -69,25 +65,7 @@ export const AddBtn = (props: Props) => {
 		EncounterData.dragonAttack
 	];
 
-	const generateEncounter = () => {
-		const enc = FactoryLogic.createEncounter();
-
-		const heroCount = OptionsLogic.getHeroCount(options, heroes);
-		const heroLevel = OptionsLogic.getHeroLevel(options, heroes);
-
-		const budgets = EncounterDifficultyLogic.getBudgets(options, heroes);
-		switch (difficulty) {
-			case EncounterDifficulty.Easy:
-				EncounterLogic.generateEncounter(enc, visibleSourcebooks, heroCount, keywords, budgets.maxTrivial, heroLevel, heroLevel + 1);
-				break;
-			case EncounterDifficulty.Standard:
-				EncounterLogic.generateEncounter(enc, visibleSourcebooks, heroCount, keywords, budgets.maxEasy, heroLevel, heroLevel + 1);
-				break;
-			case EncounterDifficulty.Hard:
-				EncounterLogic.generateEncounter(enc, visibleSourcebooks, heroCount, keywords, budgets.maxStandard, heroLevel, heroLevel + 2);
-				break;
-		}
-
+	const generateEncounter = (enc: Encounter) => {
 		props.createElement(props.category, props.sourcebookID, enc);
 	};
 
@@ -107,16 +85,16 @@ export const AddBtn = (props: Props) => {
 		props.createElement(props.category, props.sourcebookID, map);
 	};
 
+	const mapGenerator = MapGeneratorLogic.generators.find(g => g.type === mapGenerateType);
+
+	const setMapGenerator = (type: MapGeneratorType) => {
+		setMapGenerateType(type);
+		setMapGenerateVariant(MapGeneratorLogic.generators.find(g => g.type === type)?.variants?.[0].value);
+	};
+
 	const generateMap = () => {
 		const map = FactoryLogic.createTacticalMap();
-		switch (mapGenerateType) {
-			case 'dungeon':
-				TacticalMapLogic.generateDungeon(mapGenerateSize, map);
-				break;
-			case 'cavern':
-				TacticalMapLogic.generateCavern(mapGenerateSize * 50, map);
-				break;
-		}
+		MapGeneratorLogic.generate(mapGenerateType, mapGenerateSize, map, mapGenerateVariant);
 		props.createElement(props.category, props.sourcebookID, map);
 	};
 
@@ -134,24 +112,7 @@ export const AddBtn = (props: Props) => {
 						</div>
 					</Expander>,
 					<Expander key='random' title='Generate a random encounter'>
-						<Segmented
-							style={{ marginTop: '15px' }}
-							block={true}
-							options={[ EncounterDifficulty.Easy, EncounterDifficulty.Standard, EncounterDifficulty.Hard ]}
-							value={difficulty}
-							onChange={setDifficulty}
-						/>
-						<Select
-							style={{ width: '100%', margin: '10px 0' }}
-							mode='tags'
-							placeholder='Use monsters with any keywords'
-							options={Collections.sort(Collections.distinct(SourcebookLogic.getMonsters(visibleSourcebooks).flatMap(m => m.keywords), kw => kw), kw => kw).map(kw => ({ value: kw, label: kw }))}
-							optionRender={opt => <div className='ds-text'>{opt.data.value}</div>}
-							value={keywords}
-							onChange={setKeywords}
-
-						/>
-						<Button block={true} type='primary' icon={<ThunderboltOutlined />} onClick={generateEncounter}>Generate</Button>
+						<EncounterGeneratePanel encounter={FactoryLogic.createEncounter()} sourcebooks={visibleSourcebooks} onGenerate={generateEncounter} />
 					</Expander>
 
 				];
@@ -223,18 +184,26 @@ export const AddBtn = (props: Props) => {
 						</Space>
 					</Expander>,
 					<Expander key='random' title='Generate a random map'>
-						<Segmented
-							style={{ marginTop: '15px' }}
-							block={true}
-							options={[
-								{ value: 'dungeon', label: 'Dungeon' },
-								{ value: 'cavern', label: 'Cavern' }
-							]}
+						<Select
+							style={{ width: '100%', marginTop: '15px' }}
+							options={Collections.sort(MapGeneratorLogic.generators, g => g.label).map(g => ({ value: g.type, label: g.label, description: g.description }))}
+							optionRender={option => <Field label={option.data.label} value={option.data.description} />}
 							value={mapGenerateType}
-							onChange={setMapGenerateType}
+							onChange={setMapGenerator}
 						/>
+						{
+							mapGenerator?.variants ?
+								<Segmented
+									style={{ marginTop: '10px' }}
+									block={true}
+									options={mapGenerator.variants}
+									value={mapGenerateVariant}
+									onChange={setMapGenerateVariant}
+								/>
+								: null
+						}
 						<NumberSpin min={1} value={mapGenerateSize} onChange={setMapGenerateSize}>
-							<Field orientation='vertical' label={mapGenerateType === 'dungeon' ? 'Rooms' : 'Size'} value={mapGenerateSize} />
+							<Field orientation='vertical' label={mapGenerator?.sizeLabel ?? 'Size'} value={mapGenerateSize} />
 						</NumberSpin>
 						<Button block={true} type='primary' icon={<ThunderboltOutlined />} onClick={generateMap}>Generate</Button>
 					</Expander>
@@ -245,38 +214,56 @@ export const AddBtn = (props: Props) => {
 	};
 
 	return (
-		<Popover
-			trigger='click'
-			content={(
-				<div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '300px' }}>
-					<DestinationSelector sourcebooks={props.sourcebooks} sourcebookID={props.sourcebookID} setSourcebookID={props.setSourcebookID} />
-					<Space orientation='vertical' style={{ width: '100%' }}>
-						<Button type='primary' block={true} icon={<PlusOutlined />} onClick={() => props.createElement(props.category, props.sourcebookID, null)}>Create</Button>
-						<Upload
-							style={{ width: '100%' }}
-							accept={`.drawsteel-${props.category.toLowerCase()},.ds-${props.category.toLowerCase()}`}
-							showUploadList={false}
-							beforeUpload={file => {
-								file
-									.text()
-									.then(json => {
-										const e = JSON.parse(json) as Element;
-										props.importElement(props.category, props.sourcebookID, e);
-									});
-								return false;
-							}}
-						>
-							<Button block={true} icon={<DownloadOutlined />}>Import</Button>
-						</Upload>
-						{getOptions()}
-					</Space>
-				</div>
-			)}
-		>
-			<Button type='primary'>
-				Add
-				<DownOutlined />
-			</Button>
-		</Popover>
+		<>
+			<Popover
+				trigger='click'
+				content={(
+					<div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '400px' }}>
+						<DestinationSelector sourcebooks={props.sourcebooks} sourcebookID={props.sourcebookID} setSourcebookID={props.setSourcebookID} />
+						<Space orientation='vertical' style={{ width: '100%' }}>
+							<Button type='primary' block={true} icon={<PlusOutlined />} onClick={() => props.createElement(props.category, props.sourcebookID, null)}>Create</Button>
+							<Upload
+								style={{ width: '100%' }}
+								accept={`.drawsteel-${props.category.toLowerCase()},.ds-${props.category.toLowerCase()}`}
+								showUploadList={false}
+								beforeUpload={file => {
+									file
+										.text()
+										.then(json => {
+											const e = JSON.parse(json) as Element;
+											props.importElement(props.category, props.sourcebookID, e);
+										});
+									return false;
+								}}
+							>
+								<Button block={true} icon={<DownloadOutlined />}>Import</Button>
+							</Upload>
+							{
+								props.category === 'encounter' ?
+									<Button block={true} icon={<SnippetsOutlined />} onClick={() => setCodeVisible(true)}>Paste a Share Code</Button>
+									: null
+							}
+							{getOptions()}
+						</Space>
+					</div>
+				)}
+			>
+				<Button type='primary'>
+					Add
+					<DownOutlined />
+				</Button>
+			</Popover>
+			<Drawer open={codeVisible} onClose={() => setCodeVisible(false)} closeIcon={null} size={500}>
+				<ImportCodeModal
+					kind='encounter'
+					sourcebooks={props.sourcebooks}
+					onImport={element => {
+						setCodeVisible(false);
+						props.importElement(props.category, props.sourcebookID, element);
+					}}
+					onClose={() => setCodeVisible(false)}
+				/>
+			</Drawer>
+		</>
 	);
 };
