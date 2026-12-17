@@ -3,8 +3,11 @@ import { MonsterLabel, TerrainLabel } from '@/components/panels/monster-label/mo
 import { Terrain, TerrainSection } from '@/models/terrain';
 import { AbilityPanel } from '@/components/panels/elements/ability-panel/ability-panel';
 import { AbilityUsage } from '@/enums/ability-usage';
+import { Adventure } from '@/models/adventure';
+import { AdventureDocument } from '@/components/panels/adventure-document/adventure-document';
 import { Ancestry } from '@/models/ancestry';
 import { AncestryLogic } from '@/logic/ancestry-logic';
+import { CaptainLogic } from '@/logic/captain-logic';
 import { Career } from '@/models/career';
 import { Characteristic } from '@/enums/characteristic';
 import { Complication } from '@/models/complication';
@@ -52,6 +55,14 @@ interface Props {
 export const PrintSheet = (props: Props) => {
 	let content = null;
 	switch (props.type) {
+		case 'adventure':
+			content = (
+				<AdventureDocument
+					adventure={props.element as Adventure}
+					sourcebooks={props.sourcebooks}
+				/>
+			);
+			break;
 		case 'ancestry':
 			content = (
 				<AncestrySheet
@@ -640,7 +651,7 @@ const MonsterSheet = (props: MonsterProps) => {
 			}
 			{
 				props.monster.withCaptain ?
-					<Field label='With Captain' value={props.monster.withCaptain} />
+					<Field label='With Captain' value={CaptainLogic.format(props.monster.withCaptain)} />
 					: null
 			}
 			{features.map(f => <Field key={f.id} label={f.name} value={<Markdown text={f.description} useSpan={true} />} />)}

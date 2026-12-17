@@ -2,10 +2,12 @@ import { Alert, Button, Divider, Drawer, Flex, Segmented, Upload, notification }
 import { AppFooter, FooterParams } from '@/components/panels/app-footer/app-footer';
 import { ArrowRightOutlined, CopyOutlined, DownloadOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, FilterFilled, FilterOutlined, PlayCircleOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { ButtonConfig, ButtonGroup, DangerConfig, DropdownConfig } from '@/components/controls/button-group/button-group';
+import { LibraryListState, useNavigation } from '@/hooks/use-navigation';
 import { ReactNode, useEffect, useState } from 'react';
 import { Sourcebook, SourcebookElementKind } from '@/models/sourcebook';
 import { getRememberedDestination, rememberDestination, resolveDestination } from '@/components/pages/library/library-list/controls/destination-sourcebook';
 import { useDataManager, useDirectorSourcebooks, useHiddenSourcebookIDs, useHomebrewSourcebooks, useOptions } from '@/contexts/data-context';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { AddBtn } from '@/components/pages/library/library-list/controls/add-btn';
 import { Adventure } from '@/models/adventure';
 import { AdventurePanel } from '@/components/panels/elements/adventure-panel/adventure-panel';
@@ -66,6 +68,8 @@ import { PerkPanel } from '@/components/panels/elements/perk-panel/perk-panel';
 import { Project } from '@/models/project';
 import { ProjectPanel } from '@/components/panels/elements/project-panel/project-panel';
 import { RecentLogic } from '@/logic/recent-logic';
+import { RegionMap } from '@/models/region-map';
+import { RegionMapPanel } from '@/components/panels/elements/region-map-panel/region-map-panel';
 import { SearchBox } from '@/components/controls/text-input/text-input';
 import { SelectorRow } from '@/components/panels/selector-row/selector-row';
 import { SharedElementKind } from '@/logic/sharing-logic';
@@ -86,8 +90,6 @@ import { UpdateLogic } from '@/logic/update/update-logic';
 import { Utils } from '@/utils/utils';
 import { ViewSelector } from '@/components/panels/view-selector/view-selector';
 import { useIsSmall } from '@/hooks/use-is-small';
-import { useNavigation } from '@/hooks/use-navigation';
-import { useParams } from 'react-router';
 import { useTitle } from '@/hooks/use-title';
 
 import './library-list-page.scss';
@@ -100,7 +102,7 @@ interface Props {
 	deleteHomebrewSourcebook: (sourcebook: Sourcebook) => Promise<void>;
 	showMonster: (monster: Monster) => void;
 	showEncounterTools: (encounter: Encounter, tool: string) => void;
-	createElement: (kind: SourcebookElementKind, sourcebookID: string, element: Element | null) => void;
+	createElement: (kind: SourcebookElementKind, sourcebookID: string, element: Element | null, then?: 'edit' | 'show') => void;
 	importElement: (kind: SourcebookElementKind, sourcebookID: string, element: Element) => void;
 	moveElement: (kind: SourcebookElementKind, sourcebookID: string, element: Element) => void;
 	deleteElement: (kind: SourcebookElementKind, sourcebookID: string, element: Element) => void;
@@ -112,6 +114,7 @@ interface Props {
 	startMontage: (montage: Montage) => void;
 	startNegotiation: (negotiation: Negotiation) => void;
 	startMap: (map: TacticalMap) => void;
+	startRegionMap: (map: RegionMap) => void;
 }
 
 export const LibraryListPage = (props: Props) => {
@@ -119,6 +122,17 @@ export const LibraryListPage = (props: Props) => {
 	const isSmall = useIsSmall();
 	const navigation = useNavigation();
 	const { kind, elementID } = useParams<{ kind: SourcebookElementKind, elementID: string }>();
+	// Set when coming back from an element's editor. It's used once: the row to flash is kept here,
+	// and the flag is taken out of the history, so reloading the page doesn't flash it again
+	const location = useLocation();
+	const routerNavigate = useNavigate();
+	const returned = (location.state as LibraryListState | null)?.returned;
+	const [ flashID ] = useState<string | null>(returned && elementID ? elementID : null);
+	useEffect(() => {
+		if (returned) {
+			routerNavigate(location.pathname, { replace: true });
+		}
+	}, [ returned, location.pathname, routerNavigate ]);
 	const [ category, setCategory ] = useState<SourcebookElementKind>(kind || 'ancestry');
 	const [ selectedID, setSelectedID ] = useState<string | null>(elementID || null);
 	const [ previousCategory, setPreviousCategory ] = useState<SourcebookElementKind | undefined>(kind);
@@ -227,6 +241,9 @@ export const LibraryListPage = (props: Props) => {
 			case 'project':
 				list = LibraryLogic.getProjects(getSourcebooks(), searchTerm, showProjectsFromImbuements, showProjectsFromItems);
 				break;
+			case 'region-map':
+				list = LibraryLogic.getRegionMaps(getSourcebooks(), searchTerm);
+				break;
 			case 'subclass':
 				list = LibraryLogic.getSubclasses(getSourcebooks(), searchTerm, showSubclassesFromClasses);
 				break;
@@ -258,6 +275,9 @@ export const LibraryListPage = (props: Props) => {
 				break;
 			case 'tactical-map':
 				props.startMap(element as TacticalMap);
+				break;
+			case 'region-map':
+				props.startRegionMap(element as RegionMap);
 				break;
 		}
 	};
@@ -367,6 +387,9 @@ export const LibraryListPage = (props: Props) => {
 				case 'project':
 					getPanel = (element: Element) => <ProjectPanel key={element.id} project={element as Project} sourcebooks={props.sourcebooks} mode={PanelMode.Full} />;
 					break;
+				case 'region-map':
+					getPanel = (element: Element) => <RegionMapPanel key={element.id} map={element as RegionMap} display='view' sourcebooks={directorSourcebooks} onStart={startAdventureElement} />;
+					break;
 				case 'subclass':
 					getPanel = (element: Element) => <SubclassPanel key={element.id} subclass={element as SubClass} sourcebooks={props.sourcebooks} mode={PanelMode.Full} />;
 					break;
@@ -457,7 +480,7 @@ export const LibraryListPage = (props: Props) => {
 				return <MonsterInfo monster={element as Monster} />;
 			}
 
-			const name = element.name || `Unnamed ${Format.capitalize(category.split('-').join(' '))}`;
+			const name = element.name || `Unnamed ${Format.elementKind(category)}`;
 
 			if (category === 'encounter') {
 				return (
@@ -491,6 +514,7 @@ export const LibraryListPage = (props: Props) => {
 						<SelectorRow
 							key={a.id}
 							selected={selectedID === a.id}
+							flash={a.id === flashID}
 							content={getListItemContent(a)}
 							info={LibraryLogic.getInfo(a, category, showMonsters)}
 							onSelect={() => {
@@ -594,6 +618,10 @@ export const LibraryListPage = (props: Props) => {
 			{
 				kind: 'negotiation',
 				label: 'Negotiations'
+			},
+			{
+				kind: 'region-map',
+				label: 'Regional Maps'
 			},
 			{
 				kind: 'tactical-map',
@@ -732,6 +760,13 @@ export const LibraryListPage = (props: Props) => {
 						label: isSmall ? undefined : 'Start',
 						icon: <PlayCircleOutlined />,
 						onClick: () => props.startMap(element as TacticalMap)
+					} as ButtonConfig;
+				case 'region-map':
+					return {
+						type: 'button',
+						label: isSmall ? undefined : 'Start',
+						icon: <PlayCircleOutlined />,
+						onClick: () => props.startRegionMap(element as RegionMap)
 					} as ButtonConfig;
 			}
 
@@ -1014,8 +1049,8 @@ export const LibraryListPage = (props: Props) => {
 		}
 
 		switch (category) {
-			case 'adventure':
 			case 'tactical-map':
+			case 'region-map':
 				return null;
 			case 'encounter':
 			case 'montage':

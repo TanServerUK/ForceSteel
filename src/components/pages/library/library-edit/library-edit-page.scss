@@ -16,8 +16,12 @@
 			overflow: auto;
 		}
 
-		.tactical-map-container {
+		// These fill the page, so what's in them can take its full height
+		.adventure-container,
+		.tactical-map-container,
+		.region-map-container {
 			flex: 1 1 0;
+			min-height: 0;
 		}
 	}
 }

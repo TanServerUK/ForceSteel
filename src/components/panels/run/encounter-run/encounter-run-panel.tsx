@@ -8,6 +8,7 @@ import { Ability } from '@/models/ability';
 import { AbilityPanel } from '@/components/panels/elements/ability-panel/ability-panel';
 import { AbilityUsage } from '@/enums/ability-usage';
 import { ButtonGroup } from '@/components/controls/button-group/button-group';
+import { CaptainLogic } from '@/logic/captain-logic';
 import { ConditionExtractionLogic } from '@/logic/condition-extraction-logic';
 import { Element } from '@/models/element';
 import { ElementEditPanel } from '../../edit/element-edit/element-edit-panel';
@@ -394,6 +395,17 @@ export const EncounterRunPanel = (props: Props) => {
 						// A squad with no monsters left in it goes too
 						g.slots = g.slots.filter(s => (s.id !== slot.id) || (s.monsters.length > 0));
 					});
+				EncounterLogic.clearCaptain(copy, monster.id);
+				updateEncounter(copy);
+			};
+
+			const duplicateMonster = (slot: EncounterSlot, monster: Monster) => {
+				const copy = Utils.copy(encounter);
+				copy.groups
+					.filter(g => g.id === group.id)
+					.flatMap(g => g.slots)
+					.filter(s => s.id === slot.id)
+					.forEach(s => EncounterLogic.duplicateMonsterInSlot(copy, s, monster.id));
 				updateEncounter(copy);
 			};
 
@@ -463,6 +475,7 @@ export const EncounterRunPanel = (props: Props) => {
 					onSetDefeated={setDefeated}
 					onSetHidden={setHidden}
 					onSetReactionUsed={setReactionUsed}
+					onDuplicateMonster={duplicateMonster}
 					onRemoveMonster={removeMonster}
 					onMoveSlot={moveSlot}
 					onCopySlot={copySlot}
@@ -551,6 +564,7 @@ export const EncounterRunPanel = (props: Props) => {
 						// A squad with no monsters left in it goes too
 						h.state.controlledSlots = h.state.controlledSlots.filter(s => (s.id !== slotID) || (s.monsters.length > 0));
 					});
+				EncounterLogic.clearCaptain(copy, monsterID);
 				updateEncounter(copy);
 			};
 
@@ -903,7 +917,6 @@ export const EncounterRunPanel = (props: Props) => {
 						<EncounterDifficultyPanel
 							encounter={encounter}
 							sourcebooks={props.sourcebooks}
-							showHeader={false}
 						/>
 					</div>
 					{
@@ -951,6 +964,7 @@ export const EncounterRunPanel = (props: Props) => {
 							monster={m.monster}
 							sourcebooks={props.sourcebooks}
 							mode={PanelMode.Full}
+							hasCaptain={CaptainLogic.hasCaptain(encounter.groups.flatMap(g => g.slots), m.monster)}
 							style={{ padding: '0 5px' }}
 							extra={[
 								<Button
@@ -1126,6 +1140,7 @@ export const EncounterRunPanel = (props: Props) => {
 							monster={selectedMonster.monster}
 							monsterGroup={selectedMonster.monsterGroup}
 							encounter={selectedMonster.isFriendly ? undefined : encounter}
+							hasCaptain={CaptainLogic.hasCaptain(encounter.groups.flatMap(g => g.slots), selectedMonster.monster)}
 							encounterConditions={getEncounterConditions()}
 							sourcebooks={props.sourcebooks}
 							onClose={() => setSelectedMonster(null)}

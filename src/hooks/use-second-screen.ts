@@ -1,5 +1,6 @@
-import { Session, SharedFile } from '@/models/session';
+import { Session, SharedFile, SharedParty } from '@/models/session';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useHeroes, useSession } from '@/contexts/data-context';
 import { BroadcastChannelTransport } from '@/services/player-link/broadcast-channel-transport';
 import { MapPing } from '@/models/map-ping';
 import { PlayerTransport } from '@/services/player-link/player-transport';
@@ -8,7 +9,6 @@ import { SharedMapMeasure } from '@/models/map-measure';
 import { Utils } from '@/utils/utils';
 import { useMapMeasures } from '@/hooks/use-map-measures';
 import { useMapPings } from '@/hooks/use-map-pings';
-import { useSession } from '@/contexts/data-context';
 
 const createTransport = (): PlayerTransport => new BroadcastChannelTransport();
 
@@ -36,10 +36,12 @@ export interface SecondScreenHost {
  * Pass enabled = false in a window that is itself a second screen or a joined player, so it doesn't answer for the director.
  *
  * @param files the files the director has loaded (which aren't saved with the session), in case one of them is being shown
+ * @param party the party, shown while nothing else is
  */
-export const useSecondScreenHost = (enabled: boolean, files: SharedFile[]): SecondScreenHost => {
+export const useSecondScreenHost = (enabled: boolean, files: SharedFile[], party: SharedParty | null): SecondScreenHost => {
 	const savedSession = useSession();
-	const session = useMemo(() => PlayerViewLogic.withShownFile(savedSession, files), [ savedSession, files ]);
+	const heroes = useHeroes();
+	const session = useMemo(() => PlayerViewLogic.withShownFile(savedSession, files, heroes, party), [ savedSession, files, heroes, party ]);
 	const [ open, setOpen ] = useState(false);
 
 	const transportRef = useRef<PlayerTransport | null>(null);

@@ -2,14 +2,15 @@ import { ChatEntry, ChatParticipant, DIRECTOR_CHAT_ID, RollSpec } from '@/models
 import { ConnectedPlayer, HostResult, HostState, HostWorld, PlayerHostLogic } from '@/logic/player-host-logic';
 import { HeroClaimLogic, HeroClaims } from '@/logic/hero-claim-logic';
 import { MapMeasure, SharedMapMeasure } from '@/models/map-measure';
-import { Session, SharedFile } from '@/models/session';
+import { SharedFile, SharedParty } from '@/models/session';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { useDataManager, useHeroes, useSession, useSourcebooks } from '@/contexts/data-context';
+import { useDataManager, useHeroes, useOptions, useSession, useSourcebooks } from '@/contexts/data-context';
 import { Campaign } from '@/models/campaign';
+import { CampaignHeroSync } from '@/logic/campaign-hero-sync';
 import { FeatureFlags } from '@/utils/feature-flags';
 import { Hero } from '@/models/hero';
-import { HeroLiveLogic } from '@/logic/hero-live-logic';
-import { HeroSyncLogic } from '@/logic/hero-sync-logic';
+import { HeroTokenSpend } from '@/logic/hero-token-logic';
+import { Item } from '@/models/item';
 import { MapPing } from '@/models/map-ping';
 import { PlayerChatLogic } from '@/logic/player-chat-logic';
 import { PlayerSyncLogic } from '@/logic/player-sync-logic';
@@ -17,8 +18,9 @@ import { PlayerTransport } from '@/services/player-link/player-transport';
 import { PlayerViewLogic } from '@/logic/player-view-logic';
 import { ReconnectLogic } from '@/logic/reconnect-logic';
 import { RollState } from '@/enums/roll-state';
+import { SessionLogic } from '@/logic/session-logic';
+import { TableItem } from '@/models/table';
 import { TrysteroTransport } from '@/services/player-link/trystero-transport';
-import { Utils } from '@/utils/utils';
 import { useMapMeasures } from '@/hooks/use-map-measures';
 import { useMapPings } from '@/hooks/use-map-pings';
 
@@ -42,7 +44,8 @@ const loadClaims = (): HeroClaims => {
 
 const loadChat = (): ChatEntry[] => {
 	try {
-		return JSON.parse(localStorage.getItem(HOSTING_CHAT_KEY) ?? '[]') as ChatEntry[];
+		// Anything an older version kept in the chat that's now on the table is dropped
+		return (JSON.parse(localStorage.getItem(HOSTING_CHAT_KEY) ?? '[]') as ChatEntry[]).filter(e => !PlayerChatLogic.isFromBeforeTable(e));
 	} catch {
 		return [];
 	}
@@ -69,7 +72,11 @@ export interface PlayerHost {
 	campaignHeroes: Hero[];
 	/** Which player (by client ID) has claimed which hero */
 	claims: HeroClaims;
-	startHosting: (campaignID: string | null) => void;
+	/** The campaign's heroes that players have claimed (none when not hosting a campaign) */
+	claimedHeroes: Hero[];
+	/** The party players see while nothing else is shared (the claimed heroes, while hosting a campaign) */
+	party: SharedParty;
+	startHosting: (campaignID: string) => void;
 	stopHosting: () => void;
 	removePlayer: (peerID: string) => void;
 	/** The chat the director can see: to everyone, to the director, or from the director */
@@ -83,14 +90,28 @@ export interface PlayerHost {
 	// The director uses an ability as one of the session's heroes or monsters (by ID), on these minis
 	// (Works without hosting too, when the result goes nowhere but the director's own screen: returns the chat entry it made, if it made one)
 	sendAbility: (actorID: string, abilityID: string, rollState: RollState, mapID: string, targetIDs: string[]) => ChatEntry | null;
-	/** Ask some players (by client ID) for a roll, which has these edges or banes */
-	requestRoll: (spec: RollSpec, rollState: RollState, playerIDs: string[]) => void;
-	/** Deal with what an ability did: one part of one target's (by its mini), all of one target's, or all of them; accepting, or skipping */
-	resolveOutcome: (entryID: string, miniID: string | null, part: number | null, accept: boolean) => void;
+	/** What's on the table */
+	table: TableItem[];
+	/** Ask some heroes (by ID) for a roll, which has these edges or banes */
+	requestRoll: (spec: RollSpec, rollState: RollState, heroIDs: string[]) => void;
+	/** Ask some heroes (by ID) a question, with options to choose from; anonymous hides who chose what */
+	requestPoll: (question: string, options: string[], anonymous: boolean, heroIDs: string[]) => void;
+	/** Offer some items to some heroes (by ID), with a note: each can take them one at a time, into their inventory */
+	offerItems: (note: string, lots: { item: Item, count: number }[], heroIDs: string[]) => void;
+	/** Take something off the table (by ID) as it is, such as ending a poll or an offer; its record goes in the log */
+	removeTableItem: (itemID: string) => void;
+	/** Deal with what an ability did (by table item): one part of one target's (by its mini), all of one target's, or all of them; accepting, or skipping */
+	resolveOutcome: (itemID: string, miniID: string | null, part: number | null, accept: boolean) => void;
 	/** Ask for initiative to be rolled for an encounter (by ID): anyone can roll it */
 	requestInitiative: (encounterID: string) => void;
-	/** Roll the initiative asked for (by its chat entry) yourself */
-	rollInitiative: (entryID: string) => void;
+	/** Roll the initiative asked for (by its table item) yourself */
+	rollInitiative: (itemID: string) => void;
+	/** The party's hero tokens */
+	heroTokens: number;
+	/** Spend some of the party's hero tokens for a hero (by ID); the hero gains what they bought */
+	spendHeroTokens: (heroID: string, spend: HeroTokenSpend) => void;
+	/** Set how many hero tokens the party has; refreshing them (to one per hero) says so in the log */
+	setHeroTokens: (count: number, refreshed?: boolean) => void;
 	/** Tell the host which session element the director has selected; a claimed hero in that encounter is played from it */
 	setSelectedElementID: (id: string | null) => void;
 	/** Pings showing on the shared map right now */
@@ -132,10 +153,21 @@ export const usePlayerHost = (active: boolean, files: SharedFile[], onPing?: (pi
 	onMeasureRef.current = onMeasure;
 	const session = useSession();
 	const heroes = useHeroes();
+	// What messages are handled against: the saved session and heroes, along with any changes hosting has saved that haven't come back yet
+	// (so two messages close together, such as a player taking two items, don't both start from the same hero);
+	// they're replaced by what's saved whenever it changes
 	const sessionRef = useRef(session);
-	sessionRef.current = session;
+	const savedSessionRef = useRef(session);
+	if (savedSessionRef.current !== session) {
+		savedSessionRef.current = session;
+		sessionRef.current = session;
+	}
 	const heroesRef = useRef(heroes);
-	heroesRef.current = heroes;
+	const savedHeroesRef = useRef(heroes);
+	if (savedHeroesRef.current !== heroes) {
+		savedHeroesRef.current = heroes;
+		heroesRef.current = heroes;
+	}
 	const sourcebooks = useSourcebooks();
 	const sourcebooksRef = useRef(sourcebooks);
 	sourcebooksRef.current = sourcebooks;
@@ -160,14 +192,13 @@ export const usePlayerHost = (active: boolean, files: SharedFile[], onPing?: (pi
 	const selectedElementIDRef = useRef(selectedElementID);
 	selectedElementIDRef.current = selectedElementID;
 
-	// What's shared, with large files (such as map images) taken out, to be sent separately
-	const prepared = useMemo(() => PlayerSyncLogic.extractAssets(PlayerViewLogic.getSharedSession(session, files)), [ session, files ]);
-
 	// Everything about hosting is worked out by PlayerHostLogic; this is its state, and copies of the parts the page shows
 	const resuming = available && !!localStorage.getItem(HOSTING_CODE_KEY);
 	const stateRef = useRef<HostState | null>(null);
 	if (!stateRef.current) {
-		stateRef.current = PlayerHostLogic.createState({ revision: 1, value: prepared.value, assets: prepared.assets }, resuming ? loadClaims() : {}, resuming ? loadChat() : []);
+		// To begin with, what's shared without the party (which needs the claims); it's added as soon as they're known
+		const initial = PlayerSyncLogic.extractAssets(PlayerViewLogic.getSharedSession(session, files, heroes));
+		stateRef.current = PlayerHostLogic.createState({ revision: 1, value: initial.value, assets: initial.assets }, resuming ? loadClaims() : {}, resuming ? loadChat() : []);
 	}
 	const [ players, setPlayers ] = useState<Record<string, ConnectedPlayer>>(stateRef.current.players);
 	const [ claims, setClaims ] = useState<HeroClaims>(stateRef.current.claims);
@@ -216,6 +247,11 @@ export const usePlayerHost = (active: boolean, files: SharedFile[], onPing?: (pi
 			result.outbox.forEach(o => transport.send(o.message, o.to));
 		}
 		result.saves.forEach(save => {
+			if (save.kind === 'hero') {
+				heroesRef.current = heroesRef.current.map(h => h.id === save.hero.id ? save.hero : h);
+			} else {
+				sessionRef.current = save.session;
+			}
 			const saved = save.kind === 'hero' ? dataManagerRef.current.saveHero(save.hero) : dataManagerRef.current.saveSession(save.session);
 			saved.catch(err => console.error(err));
 		});
@@ -305,14 +341,38 @@ export const usePlayerHost = (active: boolean, files: SharedFile[], onPing?: (pi
 		hostRef.current.apply({ state: PlayerHostLogic.tidyClaims(hostRef.current.getState(), campaignHeroes), outbox: [], saves: [], pings: [], measures: [], xCard: false });
 	}, [ campaignHeroes ]);
 
-	// While hosting a campaign, its heroes are the ones that could be played, and a hero is in the party (active) exactly when
-	// a player has claimed it; this changes the director's heroes, and stays as it was left when hosting stops
+	// While hosting a campaign, the encounters that haven't begun follow who is playing: a hero a player claims joins them,
+	// and one given up leaves them (so a player who joins late, or swaps heroes, is in the next fight without the director doing anything)
+	const claimedHeroes = useMemo(() => (code && campaign) ? HeroClaimLogic.getClaimedHeroes(campaignHeroes, claims) : [], [ code, campaign, campaignHeroes, claims ]);
+	const claimedIDsKey = claimedHeroes.map(h => h.id).sort().join(',');
+
+	// The party players see while nothing else is shared: while hosting a campaign, the heroes players have claimed
+	const partyName = useOptions().party;
+	const party = useMemo(() => {
+		return (code && campaign) ? PlayerViewLogic.getParty(heroes, campaign.party, claimedHeroes) : PlayerViewLogic.getParty(heroes, partyName);
+	}, [ code, campaign, claimedHeroes, heroes, partyName ]);
+
+	// What's shared, with large files (such as map images) taken out, to be sent separately
+	const prepared = useMemo(() => PlayerSyncLogic.extractAssets(PlayerViewLogic.getSharedSession(session, files, heroes, party)), [ session, files, heroes, party ]);
+	const previousClaimedIDsRef = useRef<string[] | null>(null);
 	useEffect(() => {
-		if (code && campaign) {
-			PlayerHostLogic.getActiveChanges(campaignHeroes, claims)
-				.forEach(hero => dataManagerRef.current.saveHero(hero).catch(err => console.error(err)));
+		const previous = previousClaimedIDsRef.current;
+		const current = claimedHeroes.map(h => h.id);
+		previousClaimedIDsRef.current = current;
+		// Not when hosting starts or resumes: only when a claim changes while hosting
+		if (!code || !campaign || (previous === null)) {
+			if (!code || !campaign) {
+				previousClaimedIDsRef.current = null;
+			}
+			return;
 		}
-	}, [ code, campaign, campaignHeroes, claims ]);
+
+		const next = SessionLogic.applyClaimChanges(sessionRef.current, previous, claimedHeroes);
+		if (next) {
+			dataManagerRef.current.saveSession(next).catch(err => console.error(err));
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ claimedIDsKey ]);
 
 	// Whenever the claims, the campaign (its heroes or rules) or the players change, tell each player what they can claim
 	const heroesKey = PlayerHostLogic.getHeroesKey(claims, players, campaignHeroes, campaign);
@@ -320,55 +380,44 @@ export const usePlayerHost = (active: boolean, files: SharedFile[], onPing?: (pi
 		hostRef.current.apply(PlayerHostLogic.sendHeroesToAll(hostRef.current.getState(), hostRef.current.getWorld()));
 	}, [ heroesKey ]);
 
-	// While hosting a campaign, keep each of its heroes' encounter copy and hero-list copy in step, both ways
-	// (the encounter's copy wins if both changed); Finish still writes the encounter's copy, with rewards, to the hero list
-	// For each hero: the encounter it was last kept in step with, and the version both copies last had
-	const encounterSyncBasesRef = useRef<Record<string, { encounterID: string, key: string }>>({});
+	// While hosting a campaign, its heroes are marked active as they're claimed, and their encounter and hero-list copies
+	// are kept in step (see CampaignHeroSync); once its saves have all come back, it runs again, in case they changed nothing
+	const campaignHeroSyncRef = useRef(new CampaignHeroSync());
+	const [ campaignHeroSyncRun, setCampaignHeroSyncRun ] = useState(0);
 	useEffect(() => {
+		const sync = campaignHeroSyncRef.current;
 		if (!code || !campaign) {
-			encounterSyncBasesRef.current = {};
+			sync.reset();
 			return;
 		}
-
-		let nextSession: Session | null = null;
-		campaignHeroes.forEach(listHero => {
-			const encounter = HeroLiveLogic.getLiveEncounter(listHero.id, nextSession ?? session, selectedElementID);
-			const encounterHero = encounter?.heroes.find(h => h.id === listHero.id);
-			if (!encounter || !encounterHero) {
-				delete encounterSyncBasesRef.current[listHero.id];
-				return;
-			}
-
-			// When the hero's live encounter changes (the director selects another encounter it's in), that encounter's copy
-			// may be out of date, so it's brought up to date from the hero list rather than the other way round
-			const previous = encounterSyncBasesRef.current[listHero.id];
-			const base = previous ? (previous.encounterID === encounter.id ? previous.key : HeroSyncLogic.getKey(encounterHero)) : null;
-			const setBase = (key: string) => encounterSyncBasesRef.current[listHero.id] = { encounterID: encounter.id, key: key };
-
-			const action = HeroSyncLogic.getEncounterAction(encounterHero, listHero, base);
-			switch (action) {
-				case 'none':
-					setBase(HeroSyncLogic.getKey(listHero));
-					break;
-				case 'to-list':
-					setBase(HeroSyncLogic.getKey(encounterHero));
-					dataManagerRef.current.saveHero({ ...Utils.copy(encounterHero), folder: listHero.folder, isActive: listHero.isActive }).catch(err => console.error(err));
-					break;
-				case 'to-encounter':
-					setBase(HeroSyncLogic.getKey(listHero));
-					nextSession = HeroLiveLogic.setLiveEncounterHero({ ...Utils.copy(listHero), folder: encounterHero.folder }, nextSession ?? session, selectedElementID);
-					break;
-			}
-		});
-		if (nextSession) {
-			dataManagerRef.current.saveSession(nextSession).catch(err => console.error(err));
+		const saves = sync.run({ campaignHeroes: campaignHeroes, claims: claims, session: session, selectedElementID: selectedElementID });
+		if (!saves) {
+			return;
 		}
-	}, [ code, campaign, campaignHeroes, session, selectedElementID ]);
+		const done = (saving: Promise<void>) => {
+			saving
+				.catch(err => console.error(err))
+				.finally(() => {
+					if (sync.saved()) {
+						setCampaignHeroSyncRun(n => n + 1);
+					}
+				});
+		};
+		saves.heroes.forEach(hero => done(dataManagerRef.current.saveHero(hero)));
+		if (saves.session) {
+			done(dataManagerRef.current.saveSession(saves.session));
+		}
+	}, [ code, campaign, campaignHeroes, claims, session, selectedElementID, campaignHeroSyncRun ]);
 
 	// Whenever a claim changes, or a claimed hero changes (in the hero list or in an encounter), send it to its player
 	useEffect(() => {
 		hostRef.current.apply(PlayerHostLogic.sendHeroToAll(hostRef.current.getState(), hostRef.current.getWorld()));
 	}, [ claims, heroes, session, players, selectedElementID ]);
+
+	// Whenever the table changes, or who's playing which hero, send each player what they can see of it
+	useEffect(() => {
+		hostRef.current.apply(PlayerHostLogic.sendTableToAll(hostRef.current.getState(), hostRef.current.getWorld()));
+	}, [ session.table, session.heroTokens, claims, players ]);
 
 	// Whenever someone joins or leaves, tell everyone who they can send chat to
 	const participantsKey = JSON.stringify(PlayerHostLogic.getParticipants(players, claims, campaignHeroes));
@@ -394,7 +443,7 @@ export const usePlayerHost = (active: boolean, files: SharedFile[], onPing?: (pi
 		setError(null);
 	};
 
-	const startHosting = (newCampaignID: string | null) => {
+	const startHosting = (newCampaignID: string) => {
 		if (!available) {
 			return;
 		}
@@ -457,15 +506,32 @@ export const usePlayerHost = (active: boolean, files: SharedFile[], onPing?: (pi
 	// So do measures
 	const sendMeasure = (measure: MapMeasure | null) => apply(PlayerHostLogic.sendMeasure(getState(), getWorld(), measure));
 
-	const requestRoll = (spec: RollSpec, rollState: RollState, playerIDs: string[]) => {
+	const requestRoll = (spec: RollSpec, rollState: RollState, heroIDs: string[]) => {
 		if (transportRef.current) {
-			apply(PlayerHostLogic.requestRoll(getState(), getWorld(), spec, rollState, playerIDs));
+			apply(PlayerHostLogic.requestRoll(getState(), getWorld(), spec, rollState, heroIDs));
 		}
 	};
 
+	const requestPoll = (question: string, options: string[], anonymous: boolean, heroIDs: string[]) => {
+		if (transportRef.current) {
+			apply(PlayerHostLogic.requestPoll(getState(), getWorld(), question, options, anonymous, heroIDs));
+		}
+	};
+
+	const offerItems = (note: string, lots: { item: Item, count: number }[], heroIDs: string[]) => {
+		if (transportRef.current) {
+			apply(PlayerHostLogic.offerItems(getState(), getWorld(), note, lots, heroIDs));
+		}
+	};
+
+	// The table is the session's, so the director can deal with what's on it without hosting
+	const removeTableItem = (itemID: string) => {
+		apply(PlayerHostLogic.removeTableItem(getState(), getWorld(), itemID));
+	};
+
 	// The director applies (or dismisses) what an ability did to one of its targets (an ability they used themselves can be dealt with without hosting)
-	const resolveOutcome = (entryID: string, miniID: string | null, part: number | null, accept: boolean) => {
-		apply(PlayerHostLogic.resolveOutcome(getState(), getWorld(), entryID, miniID, part, accept));
+	const resolveOutcome = (itemID: string, miniID: string | null, part: number | null, accept: boolean) => {
+		apply(PlayerHostLogic.resolveOutcome(getState(), getWorld(), itemID, miniID, part, accept));
 	};
 
 	const requestInitiative = (encounterID: string) => {
@@ -474,10 +540,16 @@ export const usePlayerHost = (active: boolean, files: SharedFile[], onPing?: (pi
 		}
 	};
 
-	const rollInitiative = (entryID: string) => {
-		if (transportRef.current) {
-			apply(PlayerHostLogic.rollInitiative(getState(), getWorld(), entryID));
-		}
+	const rollInitiative = (itemID: string) => {
+		apply(PlayerHostLogic.rollInitiative(getState(), getWorld(), itemID));
+	};
+
+	const spendHeroTokens = (heroID: string, spend: HeroTokenSpend) => {
+		apply(PlayerHostLogic.spendHeroTokens(getState(), getWorld(), heroID, spend));
+	};
+
+	const setHeroTokens = (count: number, refreshed = false) => {
+		apply(PlayerHostLogic.setHeroTokens(getState(), getWorld(), count, refreshed));
 	};
 
 	return {
@@ -489,6 +561,8 @@ export const usePlayerHost = (active: boolean, files: SharedFile[], onPing?: (pi
 		campaign: campaign,
 		campaignHeroes: campaignHeroes,
 		claims: claims,
+		claimedHeroes: claimedHeroes,
+		party: party,
 		startHosting: startHosting,
 		stopHosting: stopHosting,
 		removePlayer: removePlayer,
@@ -497,10 +571,17 @@ export const usePlayerHost = (active: boolean, files: SharedFile[], onPing?: (pi
 		sendChat: sendChat,
 		sendRoll: sendRoll,
 		sendAbility: sendAbility,
+		table: session.table,
 		requestRoll: requestRoll,
+		requestPoll: requestPoll,
+		offerItems: offerItems,
+		removeTableItem: removeTableItem,
 		resolveOutcome: resolveOutcome,
 		requestInitiative: requestInitiative,
 		rollInitiative: rollInitiative,
+		heroTokens: session.heroTokens,
+		spendHeroTokens: spendHeroTokens,
+		setHeroTokens: setHeroTokens,
 		setSelectedElementID: setSelectedElementID,
 		pings: pings,
 		sendPing: sendPing,

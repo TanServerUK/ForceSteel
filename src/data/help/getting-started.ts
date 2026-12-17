@@ -12,7 +12,7 @@ const welcome: HelpTopic = {
 **FORCE STEEL** is a companion app for **DRAW STEEL**. It's useful whichever side of the table you're on:
 
 * **Players** build heroes step by step, then use them at the table - tracking stamina, resources and conditions, rolling dice, and managing equipment and projects.
-* **Directors** prepare encounters, montages, negotiations, tactical maps and whole adventures, and then run them during the session.
+* **Directors** prepare encounters, montages, negotiations, tactical and regional maps, and whole adventures, and then run them during the session.
 * **Content creators** browse every official element of the game, and build their own homebrew - from a single item to an entire class.
 
 Where to start depends on your role:
@@ -58,7 +58,7 @@ const data: HelpTopic = {
 	summary: 'Your heroes and homebrew are saved in this browser.',
 	image: null,
 	content: `
-Everything you create - heroes, homebrew sourcebooks, the current session and your settings - is saved automatically in your browser's local storage. There's no account to create, and nothing is sent anywhere.
+Everything you create - heroes, homebrew sourcebooks, the current session and your settings - is saved automatically in your browser's local storage. There's no account to create, and nothing is sent anywhere, unless you choose to keep your data in Dropbox or the cloud.
 
 That has a couple of consequences worth knowing about:
 
@@ -69,6 +69,7 @@ To keep your work safe, or to move it to another device, you can:
 
 * Export a hero or a sourcebook as a data file, and import it elsewhere. See [Exporting and sharing a hero](#/help/hero-export) and [Sourcebooks](#/help/sourcebooks).
 * Download everything at once from the [Backup](#/help/backup) page.
+* Keep your data in your own Dropbox. See [Storing your data in Dropbox](#/help/dropbox).
 * If you're a Patreon supporter, keep your data in the cloud. See [Cloud storage](#/help/cloud).
 
 You can also install the app on your device from your browser's menu ("Install app" or "Add to Home Screen"). It then opens in its own window and works offline.

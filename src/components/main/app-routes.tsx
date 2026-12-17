@@ -53,6 +53,8 @@ export const AppRoutes = (props: Props) => {
 		moveLibraryElement,
 		deleteLibraryElement,
 		saveLibraryElement,
+		createInAdventure,
+		editFromAdventure,
 		importLibraryElement,
 		copyLibraryElementCode,
 		exportLibraryElementData,
@@ -85,11 +87,13 @@ export const AppRoutes = (props: Props) => {
 		startMontage,
 		startNegotiation,
 		startMap,
+		startRegionMap,
 		startCounter,
 		updateEncounter,
 		updateMontage,
 		updateNegotiation,
 		updateMap,
+		updateRegionMap,
 		updateCounter,
 		finishSessionElement
 	} = props.sessionActions;
@@ -126,7 +130,7 @@ export const AppRoutes = (props: Props) => {
 								params={footerParams}
 								addHero={newHero}
 								importHero={importHero}
-								createElement={(kind, sourcebookID, element) => createLibraryElement(kind, sourcebookID, element)}
+								createElement={(kind, sourcebookID, element, then) => createLibraryElement(kind, sourcebookID, element, then)}
 							/>
 						}
 					/>
@@ -223,7 +227,7 @@ export const AppRoutes = (props: Props) => {
 									deleteHomebrewSourcebook={deleteHomebrewSourcebook}
 									showMonster={monster => onSelectMonster(undefined, monster, undefined, undefined)}
 									showEncounterTools={showEncounterTools}
-									createElement={(kind, sourcebookID, element) => createLibraryElement(kind, sourcebookID, element)}
+									createElement={(kind, sourcebookID, element, then) => createLibraryElement(kind, sourcebookID, element, then)}
 									importElement={importLibraryElement}
 									moveElement={moveLibraryElement}
 									deleteElement={deleteLibraryElement}
@@ -235,6 +239,7 @@ export const AppRoutes = (props: Props) => {
 									startMontage={startMontage}
 									startNegotiation={startNegotiation}
 									startMap={startMap}
+									startRegionMap={startRegionMap}
 								/>
 							}
 						/>
@@ -247,6 +252,8 @@ export const AppRoutes = (props: Props) => {
 									showMonster={(monster, monsterGroup) => onSelectMonster(undefined, monster, monsterGroup, undefined)}
 									showTerrain={onSelectTerrain}
 									saveChanges={saveLibraryElement}
+									createInAdventure={createInAdventure}
+									editFromAdventure={editFromAdventure}
 								/>
 							}
 						/>
@@ -277,12 +284,14 @@ export const AppRoutes = (props: Props) => {
 									startMontage={startMontage}
 									startNegotiation={startNegotiation}
 									startMap={startMap}
+									startRegionMap={startRegionMap}
 									startCounter={startCounter}
 									updateHero={persistHero}
 									updateEncounter={updateEncounter}
 									updateMontage={updateMontage}
 									updateNegotiation={updateNegotiation}
 									updateMap={updateMap}
+									updateRegionMap={updateRegionMap}
 									updateCounter={updateCounter}
 									finishSessionElement={finishSessionElement}
 									showEncounterTools={showEncounterTools}

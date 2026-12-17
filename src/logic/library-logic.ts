@@ -23,6 +23,7 @@ import { Montage } from '@/models/montage';
 import { Negotiation } from '@/models/negotiation';
 import { Perk } from '@/models/perk';
 import { Project } from '@/models/project';
+import { RegionMap } from '@/models/region-map';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { SourcebookType } from '@/enums/sourcebook-type';
 import { SubClass } from '@/models/subclass';
@@ -34,11 +35,9 @@ import { Utils } from '@/utils/utils';
 export class LibraryLogic {
 	static getAdventures = (sourcebooks: Sourcebook[], searchTerm: string) => {
 		try {
+			// An adventure is found by what's in it as well as by its name: its plot points, what they say, what's attached to them
 			return SourcebookLogic.getAdventures(sourcebooks)
-				.filter(item => Utils.textMatches([
-					item.name,
-					item.description
-				], searchTerm));
+				.filter(item => AdventureLogic.matches(item, sourcebooks, searchTerm));
 		} catch (ex) {
 			console.error(ex);
 			return [];
@@ -297,6 +296,20 @@ export class LibraryLogic {
 		}
 	};
 
+	static getRegionMaps = (sourcebooks: Sourcebook[], searchTerm: string) => {
+		try {
+			return SourcebookLogic.getRegionMaps(sourcebooks)
+				.filter(item => Utils.textMatches([
+					item.name,
+					item.description,
+					...item.pins.map(p => p.name)
+				], searchTerm));
+		} catch (ex) {
+			console.error(ex);
+			return [];
+		}
+	};
+
 	static getTacticalMaps = (sourcebooks: Sourcebook[], searchTerm: string) => {
 		try {
 			return SourcebookLogic.getTacticalMaps(sourcebooks)
@@ -396,6 +409,9 @@ export class LibraryLogic {
 				break;
 			case 'project':
 				sourcebook = SourcebookLogic.getProjectSourcebook(sourcebooks, element as Project);
+				break;
+			case 'region-map':
+				sourcebook = SourcebookLogic.getRegionMapSourcebook(sourcebooks, element as RegionMap);
 				break;
 			case 'subclass':
 				sourcebook = SourcebookLogic.getSubclassSourcebook(sourcebooks, element as SubClass);

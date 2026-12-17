@@ -9,7 +9,6 @@ import { ElementModal } from '@/components/modals/element/element-modal';
 import { Empty } from '@/components/controls/empty/empty';
 import { EncounterPanel } from '@/components/panels/elements/encounter-panel/encounter-panel';
 import { ErrorBoundary } from '@/components/controls/error-boundary/error-boundary';
-import { Format } from '@/utils/format';
 import { FormatLogic } from '@/logic/format-logic';
 import { HeaderText } from '@/components/controls/header-text/header-text';
 import { Markdown } from '@/components/controls/markdown/markdown';
@@ -17,8 +16,6 @@ import { MontagePanel } from '@/components/panels/elements/montage-panel/montage
 import { NegotiationPanel } from '@/components/panels/elements/negotiation-panel/negotiation-panel';
 import { PanelMode } from '@/enums/panel-mode';
 import { PowerRollPanel } from '@/components/panels/power-roll/power-roll-panel';
-import { SashPanel } from '@/components/panels/sash/sash-panel';
-import { SelectablePanel } from '@/components/controls/selectable-panel/selectable-panel';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { TacticalMapDisplayType } from '@/enums/tactical-map-display-type';
 import { TacticalMapPanel } from '@/components/panels/elements/tactical-map-panel/tactical-map-panel';
@@ -49,11 +46,6 @@ export const PlotPanel = (props: PlotPanelProps) => {
 	// What the Info drawer shows. It only opens for something that can still be found
 	const selectedElement = selectedReference ? SourcebookLogic.getElement(selectedReference.contentID, props.sourcebooks) : null;
 
-	// Opens an element's own page when its card is clicked
-	const getOpen = (kind: SourcebookElementKind, element: Element) => {
-		return props.preview ? undefined : () => navigation.goToLibrary(kind, element.id);
-	};
-
 	const getRunButton = (kind: SourcebookElementKind, element: Element) => {
 		const onStart = props.onStart;
 		if (props.preview || !onStart) {
@@ -73,123 +65,6 @@ export const PlotPanel = (props: PlotPanelProps) => {
 		return (
 			<Button title='Edit' icon={<EditOutlined />} onClick={() => navigation.goToLibraryEdit(kind, sourcebook.id, element.id)} />
 		);
-	};
-
-	const getContent = (content: PlotContent) => {
-		switch (content.contentType) {
-			case 'text':
-				if (content.format === 'director') {
-					return (
-						<Alert
-							type='info'
-							showIcon={true}
-							title={content.text}
-							style={{ width: '100%' }}
-						/>
-					);
-				}
-				return (
-					<div className={`content-text ${content.format}`}>
-						<Markdown text={content.text} />
-					</div>
-				);
-			case 'image':
-				return (
-					<div className='content-image'>
-						<img className='picture' src={content.data} title={content.title} />
-					</div>
-				);
-			case 'roll':
-				return (
-					<div className='content-roll'>
-						<PowerRollPanel powerRoll={content.roll} />
-					</div>
-				);
-			case 'reference': {
-				switch (content.type) {
-					case 'encounter': {
-						const encounter = SourcebookLogic.getEncounters(props.sourcebooks).find(e => e.id === content.contentID);
-						if (encounter) {
-							return (
-								<SelectablePanel style={{ overflow: 'hidden' }} onSelect={getOpen('encounter', encounter)}>
-									<EncounterPanel
-										encounter={encounter}
-										sourcebooks={props.sourcebooks}
-									/>
-									<SashPanel monogram='Encounter' />
-								</SelectablePanel>
-							);
-						}
-						break;
-					}
-					case 'montage': {
-						const montage = SourcebookLogic.getMontages(props.sourcebooks).find(m => m.id === content.contentID);
-						if (montage) {
-							return (
-								<SelectablePanel style={{ overflow: 'hidden' }} onSelect={getOpen('montage', montage)}>
-									<MontagePanel
-										montage={montage}
-										sourcebooks={props.sourcebooks}
-									/>
-									<SashPanel monogram='Montage' />
-								</SelectablePanel>
-							);
-						}
-						break;
-					}
-					case 'negotiation': {
-						const negotiation = SourcebookLogic.getNegotiations(props.sourcebooks).find(n => n.id === content.contentID);
-						if (negotiation) {
-							return (
-								<SelectablePanel style={{ overflow: 'hidden' }} onSelect={getOpen('negotiation', negotiation)}>
-									<NegotiationPanel
-										negotiation={negotiation}
-										sourcebooks={props.sourcebooks}
-									/>
-									<SashPanel monogram='Negotiation' />
-								</SelectablePanel>
-							);
-						}
-						break;
-					}
-					case 'tactical-map': {
-						const map = SourcebookLogic.getTacticalMaps(props.sourcebooks).find(tm => tm.id === content.contentID);
-						if (map) {
-							return (
-								<SelectablePanel style={{ overflow: 'hidden' }} onSelect={getOpen('tactical-map', map)}>
-									<HeaderText level={1}>{map.name || 'Unnamed Map'}</HeaderText>
-									<div className='tactical-map-container'>
-										<TacticalMapPanel
-											map={map}
-											display={TacticalMapDisplayType.Thumbnail}
-											sourcebooks={props.sourcebooks}
-										/>
-									</div>
-									<SashPanel monogram='Map' />
-								</SelectablePanel>
-							);
-						}
-						break;
-					}
-					default: {
-						const element = SourcebookLogic.getElement(content.contentID, props.sourcebooks);
-						if (element) {
-							return (
-								<SelectablePanel style={{ overflow: 'hidden' }} onSelect={getOpen(content.type, element)}>
-									<HeaderText level={1}>{element.name || 'Unnamed Element'}</HeaderText>
-									<div className='ds-text'>{element.description}</div>
-									<SashPanel monogram={Format.capitalize(content.type.split('-').join(' '))} />
-								</SelectablePanel>
-							);
-						}
-						break;
-					}
-				}
-				break;
-			}
-		}
-
-		return null;
 	};
 
 	const getActions = (content: PlotContent) => {
@@ -293,7 +168,7 @@ export const PlotPanel = (props: PlotPanelProps) => {
 				{
 					props.plot.content.map(c => (
 						<div key={c.id} className='plot-content-row'>
-							{getContent(c)}
+							<PlotContentPanel content={c} sourcebooks={props.sourcebooks} preview={props.preview} />
 							{getActions(c)}
 						</div>
 					))
@@ -328,4 +203,153 @@ export const PlotPanel = (props: PlotPanelProps) => {
 			</Drawer>
 		</ErrorBoundary>
 	);
+};
+
+///////////////////////////////////////////////////////////////////////////////
+
+interface PlotContentPanelProps {
+	content: PlotContent;
+	sourcebooks: Sourcebook[];
+	// See PlotPanel: in a preview, nothing leads away from the page
+	preview?: boolean;
+}
+
+// One piece of what a plot point holds, as it reads: shown in a plot point, and in the read-through of a whole adventure
+export const PlotContentPanel = (props: PlotContentPanelProps) => {
+	const navigation = useNavigation();
+
+	// Opens an element's own page when its card is clicked
+	const getOpen = (kind: SourcebookElementKind, element: Element) => {
+		return props.preview ? undefined : () => navigation.goToLibrary(kind, element.id);
+	};
+
+	// Something from the Library, as a card glowing in the colour of its kind; clicking it goes to it in the Library
+	const getCardClass = (onOpen: (() => void) | undefined, kind?: string) => {
+		let className = 'plot-content-card';
+		if (kind) {
+			className += ` kind-${kind}`;
+		}
+		if (onOpen) {
+			className += ' selectable';
+		}
+		return className;
+	};
+
+	const getContent = (content: PlotContent) => {
+		switch (content.contentType) {
+			case 'text':
+				if (content.format === 'director') {
+					return (
+						<Alert
+							type='info'
+							showIcon={true}
+							title={content.text}
+							style={{ width: '100%' }}
+						/>
+					);
+				}
+				return (
+					<div className={`content-text ${content.format}`}>
+						<Markdown text={content.text} />
+					</div>
+				);
+			case 'image':
+				return (
+					<div className='content-image'>
+						<img className='picture' src={content.data} title={content.title} />
+					</div>
+				);
+			case 'roll':
+				return (
+					<div className='content-roll'>
+						<PowerRollPanel powerRoll={content.roll} />
+					</div>
+				);
+			case 'reference': {
+				switch (content.type) {
+					case 'encounter': {
+						const encounter = SourcebookLogic.getEncounters(props.sourcebooks).find(e => e.id === content.contentID);
+						if (encounter) {
+							return (
+								<div className={getCardClass(getOpen('encounter', encounter), 'encounter')} onClick={getOpen('encounter', encounter)}>
+									<EncounterPanel
+										encounter={encounter}
+										sourcebooks={props.sourcebooks}
+									/>
+								</div>
+							);
+						}
+						break;
+					}
+					case 'montage': {
+						const montage = SourcebookLogic.getMontages(props.sourcebooks).find(m => m.id === content.contentID);
+						if (montage) {
+							return (
+								<div className={getCardClass(getOpen('montage', montage), 'montage')} onClick={getOpen('montage', montage)}>
+									<MontagePanel
+										montage={montage}
+										sourcebooks={props.sourcebooks}
+									/>
+								</div>
+							);
+						}
+						break;
+					}
+					case 'negotiation': {
+						const negotiation = SourcebookLogic.getNegotiations(props.sourcebooks).find(n => n.id === content.contentID);
+						if (negotiation) {
+							return (
+								<div className={getCardClass(getOpen('negotiation', negotiation), 'negotiation')} onClick={getOpen('negotiation', negotiation)}>
+									<NegotiationPanel
+										negotiation={negotiation}
+										sourcebooks={props.sourcebooks}
+									/>
+								</div>
+							);
+						}
+						break;
+					}
+					case 'tactical-map': {
+						const map = SourcebookLogic.getTacticalMaps(props.sourcebooks).find(tm => tm.id === content.contentID);
+						if (map) {
+							return (
+								<div className={getCardClass(getOpen('tactical-map', map), 'tactical-map')} onClick={getOpen('tactical-map', map)}>
+									<HeaderText level={1}>{map.name || 'Unnamed Map'}</HeaderText>
+									<div className='tactical-map-container'>
+										<TacticalMapPanel
+											map={map}
+											display={TacticalMapDisplayType.Thumbnail}
+											sourcebooks={props.sourcebooks}
+										/>
+									</div>
+								</div>
+							);
+						}
+						break;
+					}
+					default: {
+						const element = SourcebookLogic.getElement(content.contentID, props.sourcebooks);
+						if (element) {
+							return (
+								<div className={getCardClass(getOpen(content.type, element))} onClick={getOpen(content.type, element)}>
+									<HeaderText level={1}>{element.name || 'Unnamed Element'}</HeaderText>
+									<div className='ds-text'>{element.description}</div>
+								</div>
+							);
+						}
+						break;
+					}
+				}
+
+				// What it was attached to is no longer there. Saying so is better than leaving a gap nobody can account for
+				return (
+					<Alert type='warning' showIcon={true} title={AdventureLogic.getMissingText(content)} style={{ width: '100%' }} />
+				);
+			}
+		}
+
+		return null;
+	};
+
+	return getContent(props.content);
 };

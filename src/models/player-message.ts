@@ -4,9 +4,11 @@ import { CampaignRules } from '@/logic/hero-submit-logic';
 import { Characteristic } from '@/enums/characteristic';
 import { ClaimableHero } from '@/models/hero-claim';
 import { Hero } from '@/models/hero';
+import { HeroTokenSpend } from '@/logic/hero-token-logic';
 import { MapPing } from '@/models/map-ping';
 import { RollState } from '@/enums/roll-state';
 import { Session } from '@/models/session';
+import { TableItem } from '@/models/table';
 
 /**
  * Messages exchanged between the director's app and player views.
@@ -31,6 +33,8 @@ export type PlayerMessage =
 	| AbilityUseMessage
 	| EndTurnMessage
 	| InitiativeRollMessage
+	| PollVoteMessage
+	| ItemTakeMessage
 	| MiniMoveMessage
 	| MapPingSendMessage
 	| MapPingMessage
@@ -40,6 +44,8 @@ export type PlayerMessage =
 	| XCardMessage
 	| ChatMessage
 	| ChatUpdateMessage
+	| TableMessage
+	| HeroTokenSpendMessage
 	| ChatHistoryMessage
 	| ParticipantsMessage
 	| HeroesMessage
@@ -221,11 +227,12 @@ export interface MiniMoveMessage {
 }
 
 /**
- * Sent by a player to the director: ping this square on the shared map.
+ * Sent by a player to the director: ping this square on the shared map (or, on a regional map, this spot).
  */
 export interface MapPingSendMessage {
 	kind: 'map-ping-send';
 	mapID: string;
+	// On a regional map, fractions (0 to 1) of the picture's width and height
 	x: number;
 	y: number;
 	// The level (missing, from older apps, shows on every level)
@@ -289,8 +296,8 @@ export interface RollSendMessage {
 	rollState: RollState;
 	/** Anything else the player adds */
 	modifier: number;
-	/** The director's request this answers, if any */
-	requestID: string | null;
+	/** The director's request on the table (by item ID) this answers, if any */
+	itemID: string | null;
 }
 
 /**
@@ -316,11 +323,47 @@ export interface EndTurnMessage {
 }
 
 /**
- * Sent by a player: they roll the initiative the director asked for (by its chat entry).
+ * Sent by a player: they roll the initiative the director asked for (by its table item).
  */
 export interface InitiativeRollMessage {
 	kind: 'initiative-roll';
-	entryID: string;
+	itemID: string;
+}
+
+/**
+ * Sent by a player: they take one of the items (by lot ID) the director offered (by its table item), for their hero.
+ */
+export interface ItemTakeMessage {
+	kind: 'item-take';
+	itemID: string;
+	lotID: string;
+}
+
+/**
+ * Sent by a player: their hero's answer (an option, by index) to a poll the director asked (by its table item).
+ */
+export interface PollVoteMessage {
+	kind: 'poll-vote';
+	itemID: string;
+	option: number;
+}
+
+/**
+ * Sent by the director: what this player can see of the table, whenever it changes.
+ */
+export interface TableMessage {
+	kind: 'table';
+	items: TableItem[];
+	/** The party's hero tokens */
+	heroTokens: number;
+}
+
+/**
+ * A player spends some of the party's hero tokens for the hero they're playing.
+ */
+export interface HeroTokenSpendMessage {
+	kind: 'hero-token-spend';
+	spend: HeroTokenSpend;
 }
 
 /**

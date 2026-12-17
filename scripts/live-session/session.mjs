@@ -139,7 +139,7 @@ export const startHosting = async page => {
  * Runs something in the director's hosting dialog, then closes it.
  */
 export const inHostingDialog = async (page, action) => {
-	await page.locator('.app-header').getByRole('button', { name: /^Hosting/ }).click();
+	await page.locator('.app-header').getByRole('button', { name: /Hosting/ }).click();
 	const modal = page.locator('.hosting-modal');
 	await modal.waitFor();
 	const result = await action(modal);
@@ -255,9 +255,14 @@ export const waitForStatus = async (page, text, timeout = CONNECT_MS) => {
 /**
  * A player claims one of the campaign's heroes, and waits until they're playing it.
  */
+/**
+ * The player's hero button in the header (labelled with the hero being played, or 'Choose a hero').
+ * Its icon is the player's colour once they have one, and a person until then.
+ */
+export const heroButton = page => page.locator('.app-header button:has(.anticon-user, .group-color-dot)');
+
 export const claimHero = async (page, heroName) => {
-	// The header's hero button (labelled with the hero being played, or 'Choose a hero')
-	await page.locator('.app-header button:has(.anticon-user)').click();
+	await heroButton(page).click();
 	// The chooser closes itself once the claim is made
 	await page.locator('.choose-hero-row', { hasText: heroName }).first().getByRole('button', { name: 'Play' }).click();
 	await page.locator('.app-footer').getByRole('button', { name: heroName }).waitFor({ timeout: CONNECT_MS });
@@ -293,45 +298,85 @@ export const waitForChat = async (page, text, timeout = 10000) => {
 };
 
 /**
- * Opens the roll dialog from the chat panel.
+ * The table panel: the director's (in the sidebar) or a player's (beside the map, while anything is on it).
  */
-const openRoll = async page => {
+export const tablePanel = page => page.locator('.table-panel').first();
+
+/**
+ * The cards on the table, as this page shows them.
+ */
+export const getTable = async page => {
+	return page.locator('.table-panel .player-chat-card').evaluateAll(elements => elements.map(e => e.innerText.replace(/\s*\n\s*/g, ' | ')));
+};
+
+export const waitForTable = async (page, text, timeout = 10000) => {
+	await tablePanel(page).locator('.player-chat-card', { hasText: text }).first().waitFor({ timeout: timeout });
+};
+
+/**
+ * The button beside the chat's send button to make a roll.
+ */
+const openChatRoll = async page => {
 	await chatPanel(page).getByRole('button', { name: 'Roll', exact: true }).last().click();
+};
+
+/**
+ * The director puts something on the table, from the menu beside its header.
+ */
+const openTableAction = async (page, item) => {
+	await tablePanel(page).locator('.table-panel-add').click();
+	await page.locator('.table-panel-add-menu:not(.ant-dropdown-hidden)').getByRole('menuitem', { name: item, exact: true }).click();
+};
+
+/**
+ * Opens the roll dialog from the chat panel (or, to ask for one, from the table).
+ */
+const openRoll = async (page, item = null) => {
+	if (item) {
+		await openTableAction(page, item);
+	} else {
+		await openChatRoll(page);
+	}
 	const modal = page.locator('.ant-drawer-open .player-roll-modal');
 	await modal.waitFor();
 	return modal;
 };
 
+// Choose which heroes (by name) something on the table is for; all the party, without a list
+const pickHeroes = async (modal, selector, heroes) => {
+	if (!heroes) {
+		return;
+	}
+	const labels = modal.locator(`${selector} label`);
+	for (const label of await labels.all()) {
+		const checked = await label.locator('input').isChecked();
+		const text = await label.innerText();
+		const wanted = heroes.some(h => text.trim() === h);
+		if (checked !== wanted) {
+			await label.click();
+		}
+	}
+};
+
 /**
- * The director asks players (by the names shown in the dialog) for a power roll, with these characteristics and edges or banes.
+ * The director asks heroes (by name; all the party, without a list) for a power roll, with these characteristics and edges or banes.
  */
-export const askForRoll = async (page, { characteristics = [], rollState = 'Standard', players = null } = {}) => {
-	const modal = await openRoll(page);
-	await page.locator('.ant-drawer-open .modal-toolbar').getByText('Ask Players', { exact: true }).click();
+export const askForRoll = async (page, { characteristics = [], rollState = 'Standard', heroes = null } = {}) => {
+	const modal = await openRoll(page, 'Ask for a Roll');
 	for (const ch of characteristics) {
 		await modal.locator('.player-roll-characteristics').getByText(ch, { exact: true }).click();
 	}
 	await modal.locator('.ant-segmented-item', { hasText: new RegExp(`^${rollState}$`) }).click();
-	if (players) {
-		const labels = modal.locator('.player-roll-players label');
-		for (const label of await labels.all()) {
-			const checked = await label.locator('input').isChecked();
-			const text = await label.innerText();
-			const wanted = players.some(p => text.includes(p));
-			if (checked !== wanted) {
-				await label.click();
-			}
-		}
-	}
+	await pickHeroes(modal, '.player-roll-players', heroes);
 	await modal.getByRole('button', { name: /^Ask for/ }).click();
 };
 
 /**
- * A player answers the director's request for a roll, from its card in the chat;
+ * A player answers the director's request for a roll, from its card on the table;
  * optionally choosing a characteristic (when there's a choice) and changing the edges or banes.
  */
 export const answerRoll = async (page, { characteristic = null, rollState = null } = {}) => {
-	await chatPanel(page).locator('.player-chat-card').getByRole('button', { name: 'Roll' }).last().click();
+	await tablePanel(page).locator('.player-chat-card').getByRole('button', { name: 'Roll', exact: true }).first().click();
 	const modal = page.locator('.ant-drawer-open .player-roll-modal');
 	await modal.waitFor();
 	if (characteristic) {
@@ -342,6 +387,81 @@ export const answerRoll = async (page, { characteristic = null, rollState = null
 	}
 	await modal.getByRole('button', { name: /^Roll/ }).click();
 };
+
+/**
+ * The director asks heroes (by name; all the party, without a list) a question, with these answers to choose from.
+ */
+export const askPoll = async (page, question, options, { anonymous = false, heroes = null } = {}) => {
+	await openTableAction(page, 'Ask a Question');
+	const modal = page.locator('.ant-drawer-open .player-poll-modal');
+	await modal.waitFor();
+	await modal.getByPlaceholder('Question').fill(question);
+	for (let n = 0; n < options.length; n++) {
+		if (n >= 2) {
+			await modal.getByRole('button', { name: 'Add an Answer' }).click();
+		}
+		await modal.getByPlaceholder(`Answer ${n + 1}`).fill(options[n]);
+	}
+	if (anonymous) {
+		await modal.getByText(/^Anonymous/).click();
+	}
+	await pickHeroes(modal, '.player-poll-players', heroes);
+	await modal.getByRole('button', { name: 'Ask', exact: true }).click();
+};
+
+/**
+ * A player chooses one of a poll's answers, on its card on the table.
+ */
+export const answerPoll = async (page, option) => {
+	await tablePanel(page).locator('.player-chat-poll-option', { hasText: option }).getByRole('button', { name: 'Choose' }).click();
+};
+
+/**
+ * The director offers items (each { name, count }, found by searching the item list) to heroes (by name; all the party, without a list), with a note.
+ */
+export const offerItems = async (page, note, items, { heroes = null } = {}) => {
+	await openTableAction(page, 'Offer Items');
+	const modal = page.locator('.ant-drawer-open .player-item-offer-modal');
+	await modal.waitFor();
+	await modal.getByPlaceholder(/^Note/).fill(note);
+	for (const { name, count } of items) {
+		await modal.getByRole('button', { name: 'Add an Item' }).click();
+		const picker = page.locator('.ant-drawer-open .item-select-modal');
+		await picker.waitFor();
+		const search = page.locator('.ant-drawer-open').last().getByPlaceholder('Search');
+		await search.fill(name);
+		// The search applies once the box loses focus
+		await search.press('Tab');
+		const row = picker.locator('.ant-collapse-item', { hasText: name }).first();
+		await waitUntil(async () => (await picker.locator('.ant-collapse-item').count()) <= 5, 'the item list to be searched');
+		await row.locator('button[title="Select"]').click();
+		await picker.waitFor({ state: 'detached' });
+		const lot = modal.locator('.player-item-offer-lot', { hasText: name });
+		for (let n = 1; n < count; n++) {
+			await lot.locator('.number-spin .spin-button').last().click();
+		}
+	}
+	await pickHeroes(modal, '.player-item-offer-players', heroes);
+	await modal.getByRole('button', { name: 'Offer', exact: true }).click();
+};
+
+/**
+ * A player takes one of an item (by name) from an offer on the table.
+ */
+export const takeItem = async (page, name) => {
+	const button = tablePanel(page).locator('.player-chat-offer .ant-collapse-item', { hasText: name }).first().getByRole('button', { name: 'Take', exact: true });
+	// While a take is on its way the button is disabled, so this waits for the last one to land
+	await button.click();
+};
+
+/**
+ * The names of the items in a hero's inventory, as this device has saved them.
+ */
+export const getSavedInventory = (page, heroName) => page.evaluate(async name => {
+	const lf = (await import('/node_modules/.vite/deps/localforage.js')).default;
+	const heroes = (await lf.getItem('forgesteel-heroes')) ?? [];
+	return heroes.find(h => h.name === name)?.state.inventory.map(i => i.name) ?? null;
+}, heroName);
 
 /**
  * Makes a roll nobody asked for: plain dice.

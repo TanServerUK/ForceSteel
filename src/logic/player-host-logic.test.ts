@@ -2,8 +2,11 @@ import { HostResult, HostState, HostWorld, PlayerHostLogic } from '@/logic/playe
 import { describe, expect, test } from 'vitest';
 import { AbilityData } from '@/data/ability-data';
 import { AbilityUsage } from '@/enums/ability-usage';
+import { CaptainBonusType } from '@/enums/captain-bonus-type';
+import { CaptainLogic } from '@/logic/captain-logic';
 import { Characteristic } from '@/enums/characteristic';
 import { ConditionType } from '@/enums/condition-type';
+import { ConsumableData } from '@/data/items/consumable-data';
 import { DIRECTOR_CHAT_ID } from '@/models/player-chat';
 import { EncounterLogic } from '@/logic/encounter-logic';
 import { FactoryLogic } from '@/logic/factory-logic';
@@ -15,12 +18,12 @@ import { HeroLogic } from '@/logic/hero-logic';
 import { MonsterData } from '@/data/monster-data';
 import { MonsterLogic } from '@/logic/monster-logic';
 import { MonsterOrganizationType } from '@/enums/monster-organization-type';
-import { PlayerChatLogic } from '@/logic/player-chat-logic';
 import { PlayerMessage } from '@/models/player-message';
 import { PlayerProtocolLogic } from '@/logic/player-protocol-logic';
 import { PlayerRollLogic } from '@/logic/player-roll-logic';
 import { RollState } from '@/enums/roll-state';
 import { Session } from '@/models/session';
+import { TableLogic } from '@/logic/table-logic';
 import { Utils } from '@/utils/utils';
 
 // A 10x10 floor for minis to move about on
@@ -65,11 +68,20 @@ const createJoined = (world: HostWorld): HostState => {
 
 const kinds = (outbox: { message: PlayerMessage }[]) => outbox.map(o => o.message.kind);
 
+// The world once a result's session save has landed (as the hook does), so the next step sees it
+const after = (world: HostWorld, result: HostResult): HostWorld => {
+	const save = result.saves.filter(s => s.kind === 'session').pop();
+	return save && (save.kind === 'session') ? { ...world, session: save.session } : world;
+};
+
+// What's on the table, once a result's session save has landed
+const tableOf = (world: HostWorld, result: HostResult) => after(world, result).session.table;
+
 describe('PlayerHostLogic', () => {
-	test('a player who says hello joins, and is sent the session, the chat, the heroes and their own hero', () => {
+	test('a player who says hello joins, and is sent the session, the chat, the heroes, their own hero and the table', () => {
 		const result = PlayerHostLogic.receive(createState(), createWorld(), hello('ann', 'Ann'), 'p-ann');
 		expect(result.state.players['p-ann']).toEqual({ peerID: 'p-ann', clientID: 'ann', name: 'Ann', color: 'red', joinedAt: 1000, lastHeardAt: 1000 });
-		expect(kinds(result.outbox)).toEqual([ 'session-snapshot', 'chat-history', 'heroes', 'your-hero' ]);
+		expect(kinds(result.outbox)).toEqual([ 'session-snapshot', 'chat-history', 'heroes', 'your-hero', 'table' ]);
 		expect(result.outbox.every(o => o.to === 'p-ann')).toBe(true);
 	});
 
@@ -140,32 +152,163 @@ describe('PlayerHostLogic', () => {
 		expect(result.outbox).toEqual([ expect.objectContaining({ message: expect.objectContaining({ kind: 'chat' }), to: 'p-bob' }) ]);
 	});
 
-	test('a request for a roll is answered once by each player asked, in place', () => {
+	test('a request for a roll goes on the table, and is answered once by each hero asked; then it leaves, and the log keeps it', () => {
 		const world = createWorld();
 		const spec = { kind: 'power' as const, characteristics: [], count: 2, sides: 10 };
-		const asked = PlayerHostLogic.requestRoll(createJoined(world), world, spec, RollState.Edge, [ 'ann', 'bob' ]);
-		const request = asked.state.chatLog[0];
-		expect(request.request?.players.map(p => p.id)).toEqual([ 'ann', 'bob' ]);
+		const asked = PlayerHostLogic.requestRoll(createJoined(world), world, spec, RollState.Edge, [ 'keth', 'lliarion', 'nobody' ]);
+		const item = tableOf(world, asked)[0];
+		expect(item.heroes.map(h => h.id)).toEqual([ 'keth', 'lliarion' ]);
+		// The log says so, but doesn't hold it
+		expect(asked.state.chatLog.map(e => [ !!e.notice, !!e.record ])).toEqual([ [ true, false ] ]);
+		const world1 = after(world, asked);
 
-		const answer: PlayerMessage = { kind: 'roll-send', spec: spec, characteristic: null, rollState: RollState.Edge, modifier: 0, requestID: request.request!.id };
-		const answered = PlayerHostLogic.receive(asked.state, world, answer, 'p-ann');
-		expect(answered.state.chatLog).toHaveLength(1);
-		expect(answered.state.chatLog[0].request?.results.map(r => [ r.player.id, r.hero, r.roll.total ])).toEqual([ [ 'ann', 'Keth', 22 ] ]);
-		expect(kinds(answered.outbox)).toEqual([ 'chat-update', 'chat-update' ]);
+		const answer: PlayerMessage = { kind: 'roll-send', spec: spec, characteristic: null, rollState: RollState.Edge, modifier: 0, itemID: item.id };
+		const answered = PlayerHostLogic.receive(asked.state, world1, answer, 'p-ann');
+		expect(tableOf(world1, answered)[0].request?.results.map(r => [ r.actor.playerName, r.actor.heroName, r.roll.total ])).toEqual([ [ 'Ann', 'Keth', 22 ] ]);
+		const world2 = after(world1, answered);
 
-		// A second answer from the same player is ignored
-		const again = PlayerHostLogic.receive(answered.state, world, answer, 'p-ann');
-		expect(again.outbox).toEqual([]);
-		expect(again.state.chatLog[0].request?.results).toHaveLength(1);
+		// A second answer from the same hero is ignored; so is one from a player with no hero
+		expect(PlayerHostLogic.receive(answered.state, world2, answer, 'p-ann').saves).toEqual([]);
+		expect(PlayerHostLogic.receive(answered.state, world2, answer, 'p-bob').saves).toEqual([]);
+
+		// Once every hero asked has rolled, it's finished: it leaves the table, and its record goes in the log
+		const bob = PlayerHostLogic.receive(answered.state, world2, { kind: 'claim-hero', heroID: 'lliarion' }, 'p-bob').state;
+		const done = PlayerHostLogic.receive(bob, world2, answer, 'p-bob');
+		expect(tableOf(world2, done)).toEqual([]);
+		const record = done.state.chatLog[done.state.chatLog.length - 1].record!;
+		expect(record.request?.results.map(r => r.actor.heroName)).toEqual([ 'Keth', 'Lliarion' ]);
+	});
+
+	test('a poll is answered once by each hero asked, and the director can end it', () => {
+		const world = createWorld();
+		const asked = PlayerHostLogic.requestPoll(createJoined(world), world, 'Left or right?', [ 'Left', 'Right' ], false, [ 'keth', 'lliarion' ]);
+		expect(kinds(asked.outbox)).toEqual([ 'chat', 'chat' ]);
+		const item = tableOf(world, asked)[0];
+		expect(item.heroes.map(h => h.id)).toEqual([ 'keth', 'lliarion' ]);
+		const world1 = after(world, asked);
+
+		const vote: PlayerMessage = { kind: 'poll-vote', itemID: item.id, option: 1 };
+		const answered = PlayerHostLogic.receive(asked.state, world1, vote, 'p-ann');
+		expect(tableOf(world1, answered)[0].poll?.votes.map(v => [ v.actor?.heroID, v.option ])).toEqual([ [ 'keth', 1 ] ]);
+		const world2 = after(world1, answered);
+
+		// A second answer from the same hero is ignored
+		expect(PlayerHostLogic.receive(answered.state, world2, { ...vote, option: 0 }, 'p-ann').saves).toEqual([]);
+
+		const ended = PlayerHostLogic.removeTableItem(answered.state, world2, item.id);
+		expect(tableOf(world2, ended)).toEqual([]);
+		expect(ended.state.chatLog[ended.state.chatLog.length - 1].record?.poll?.closed).toBe(true);
+		expect(PlayerHostLogic.receive(ended.state, after(world2, ended), vote, 'p-bob').saves).toEqual([]);
+	});
+
+	test('offered items go into the inventory of the hero taking them, wherever it\'s live', () => {
+		const world = createWorld();
+		const offered = PlayerHostLogic.offerItems(createJoined(world), world, 'In the chest', [ { item: ConsumableData.healingPotion, count: 2 } ], [ 'keth', 'lliarion' ]);
+		expect(kinds(offered.outbox)).toEqual([ 'chat', 'chat' ]);
+		const item = tableOf(world, offered)[0];
+		const world1 = after(world, offered);
+		const take: PlayerMessage = { kind: 'item-take', itemID: item.id, lotID: item.offer!.lots[0].id };
+
+		const taken = PlayerHostLogic.receive(offered.state, world1, take, 'p-ann');
+		expect(tableOf(world1, taken)[0].offer?.takes.map(t => t.actor.heroID)).toEqual([ 'keth' ]);
+		const heroSave = taken.saves.find(s => s.kind === 'hero');
+		expect(heroSave?.kind === 'hero' && heroSave.hero.id).toBe('keth');
+		expect(heroSave?.kind === 'hero' && heroSave.hero.state.inventory.map(i => i.name)).toEqual([ 'Healing Potion' ]);
+		const world2 = after(world1, taken);
+
+		// Bob isn't playing a hero, so has nowhere to put it
+		expect(PlayerHostLogic.receive(taken.state, world2, take, 'p-bob').saves).toEqual([]);
+
+		// In an encounter, the encounter's copy of the hero gets it; with both taken, the offer leaves the table
+		const encounter = { ...FactoryLogic.createEncounter(), heroes: [ Utils.copy(world.heroes[0]) ] };
+		const inEncounter = { ...world2, session: { ...world2.session, encounters: [ encounter ] } };
+		const fought = PlayerHostLogic.receive(taken.state, inEncounter, take, 'p-ann');
+		expect(fought.saves.map(s => s.kind)).toEqual([ 'session' ]);
+		const session = after(inEncounter, fought).session;
+		expect(session.encounters[0].heroes[0].state.inventory).toHaveLength(1);
+		expect(session.table).toEqual([]);
+		expect(fought.state.chatLog[fought.state.chatLog.length - 1].record?.offer?.takes).toHaveLength(2);
+
+		const ended = PlayerHostLogic.removeTableItem(offered.state, world1, item.id);
+		expect(PlayerHostLogic.receive(ended.state, after(world1, ended), take, 'p-ann').saves).toEqual([]);
+	});
+
+	test('in an anonymous poll, players aren\'t told who answered what', () => {
+		const world = createWorld();
+		const asked = PlayerHostLogic.requestPoll(createJoined(world), world, 'Comfortable?', [ 'Yes', 'No' ], true, [ 'keth', 'lliarion' ]);
+		const world1 = after(world, asked);
+		const answered = PlayerHostLogic.receive(asked.state, world1, { kind: 'poll-vote', itemID: world1.session.table[0].id, option: 1 }, 'p-ann');
+		const sent = PlayerHostLogic.sendTableToAll(answered.state, after(world1, answered));
+		const toBob = sent.outbox.find(o => o.to === 'p-bob')!.message;
+		expect(toBob.kind === 'table' && toBob.items[0].poll?.votes).toEqual([ { actor: null, option: -1 } ]);
+		const toAnn = sent.outbox.find(o => o.to === 'p-ann')!.message;
+		expect(toAnn.kind === 'table' && toAnn.items[0].poll?.votes.map(v => v.actor?.heroID)).toEqual([ 'keth' ]);
+	});
+
+	test('each player is sent the table as they can see it, only when it changes', () => {
+		const world = createWorld();
+		const state = createJoined(world);
+		const first = PlayerHostLogic.sendTableToAll(state, world);
+		expect(first.outbox.map(o => o.message.kind)).toEqual([]);
+
+		const asked = PlayerHostLogic.requestRoll(state, world, { kind: 'save', characteristics: [], count: 1, sides: 10 }, RollState.Standard, [ 'keth' ]);
+		const world1 = after(world, asked);
+		const sent = PlayerHostLogic.sendTableToAll(asked.state, world1);
+		expect(sent.outbox.map(o => [ o.to, o.message.kind ]).sort()).toEqual([ [ 'p-ann', 'table' ], [ 'p-bob', 'table' ] ]);
+		expect(PlayerHostLogic.sendTableToAll(sent.state, world1).outbox).toEqual([]);
+
+		// What only the director sees isn't sent
+		const secret = { ...world1.session.table[0], id: 'secret', directorOnly: true };
+		const world2 = { ...world1, session: { ...world1.session, table: [ ...world1.session.table, secret ] } };
+		expect(PlayerHostLogic.sendTableToAll(sent.state, world2).outbox).toEqual([]);
+	});
+
+	test('a player spends the party\'s hero tokens for their hero: the tokens are taken, the hero gains, and everyone is told', () => {
+		const world = createWorld();
+		world.session.heroTokens = 2;
+		const state = createJoined(world);
+
+		const spent = PlayerHostLogic.receive(state, world, { kind: 'hero-token-spend', spend: 'surges' }, 'p-ann');
+		const world1 = after(world, spent);
+		expect(world1.session.heroTokens).toBe(1);
+		const heroSave = spent.saves.find(s => s.kind === 'hero');
+		expect(heroSave?.kind === 'hero' && [ heroSave.hero.id, heroSave.hero.state.surges ]).toEqual([ 'keth', 2 ]);
+		expect(spent.state.chatLog[0].notice).toBe('Keth spent a hero token: 2 surges');
+
+		// Not more than there are; and Bob isn't playing a hero
+		expect(PlayerHostLogic.receive(spent.state, world1, { kind: 'hero-token-spend', spend: 'stamina' }, 'p-ann').saves).toEqual([]);
+		expect(PlayerHostLogic.receive(spent.state, world1, { kind: 'hero-token-spend', spend: 'save' }, 'p-bob').saves).toEqual([]);
+
+		// A hero in an encounter gains in the encounter, in the same save as the tokens
+		const encounter = { ...FactoryLogic.createEncounter(), heroes: [ Utils.copy(world.heroes[0]) ] };
+		const inEncounter = { ...world1, session: { ...world1.session, encounters: [ encounter ] } };
+		const fought = PlayerHostLogic.receive(spent.state, inEncounter, { kind: 'hero-token-spend', spend: 'surges' }, 'p-ann');
+		expect(fought.saves.map(s => s.kind)).toEqual([ 'session' ]);
+		const session = after(inEncounter, fought).session;
+		expect([ session.heroTokens, session.encounters[0].heroes[0].state.surges ]).toEqual([ 0, 2 ]);
+	});
+
+	test('the director sets the party\'s hero tokens; refreshing them says so, and players are sent them with the table', () => {
+		const world = createWorld();
+		const state = createJoined(world);
+		const refreshed = PlayerHostLogic.setHeroTokens(state, world, 2, true);
+		const world1 = after(world, refreshed);
+		expect(world1.session.heroTokens).toBe(2);
+		expect(refreshed.state.chatLog[0].notice).toBe('The party\'s hero tokens were refreshed: 2 tokens');
+		expect(after(world, PlayerHostLogic.setHeroTokens(state, world, -4)).session.heroTokens).toBe(0);
+
+		const sent = PlayerHostLogic.sendTableToAll(refreshed.state, world1);
+		const toAnn = sent.outbox.find(o => o.to === 'p-ann')!.message;
+		expect(toAnn.kind === 'table' && toAnn.heroTokens).toBe(2);
 	});
 
 	test('a roll nobody asked for is checked, then added to the chat', () => {
 		const world = createWorld();
 		const state = createJoined(world);
-		const rolled = PlayerHostLogic.receive(state, world, { kind: 'roll-send', spec: { kind: 'dice', characteristics: [], count: 3, sides: 6 }, characteristic: null, rollState: RollState.Standard, modifier: 0, requestID: null }, 'p-bob');
+		const rolled = PlayerHostLogic.receive(state, world, { kind: 'roll-send', spec: { kind: 'dice', characteristics: [], count: 3, sides: 6 }, characteristic: null, rollState: RollState.Standard, modifier: 0, itemID: null }, 'p-bob');
 		expect(rolled.state.chatLog[0].roll?.dice).toEqual([ 6, 6, 6 ]);
 
-		const cheat = PlayerHostLogic.receive(state, world, { kind: 'roll-send', spec: { kind: 'dice', characteristics: [], count: 99, sides: 6 }, characteristic: null, rollState: RollState.Standard, modifier: 0, requestID: null }, 'p-bob');
+		const cheat = PlayerHostLogic.receive(state, world, { kind: 'roll-send', spec: { kind: 'dice', characteristics: [], count: 99, sides: 6 }, characteristic: null, rollState: RollState.Standard, modifier: 0, itemID: null }, 'p-bob');
 		expect(cheat.outbox).toEqual([]);
 	});
 
@@ -290,7 +433,8 @@ describe('PlayerHostLogic', () => {
 		expect(entry.hero).toBe(MonsterLogic.getMonsterName(goblin));
 		expect(entry.ability?.heroID).toBe('goblin');
 		expect(entry.ability?.targets).toEqual([ 'Keth' ]);
-		expect(attacked.saves).toEqual([]);
+		// A monster pays nothing; what it did to Keth goes on the table, for the director to apply
+		expect(tableOf(world, attacked).map(i => i.outcomes?.outcomes.map(o => o.name))).toEqual([ [ 'Keth' ] ]);
 
 		// As Keth (standing in for their player), at the hidden goblin: Keth pays, from the encounter's copy
 		const grabbed = PlayerHostLogic.directorUseAbility(state, world, 'keth', 'big-grab', RollState.Standard, map.id, [ 'm-hidden' ]);
@@ -354,6 +498,44 @@ describe('PlayerHostLogic', () => {
 		expect(PlayerHostLogic.setReactionUsed(world.session, 'lliarion', null)).toBeNull();
 	});
 
+	test('the director uses a minion\'s ability with its captain bonus, while its squad has a captain', () => {
+		const world = createWorld();
+		const source = MonsterData.goblin.monsters.find(m => m.withCaptain?.type === CaptainBonusType.StrikeDamage)!;
+		const minion = { ...Utils.copy(source), id: 'minion' };
+		const slot = { ...FactoryLogic.createEncounterSlot(source.id), monsters: [ minion ] };
+		const encounter = FactoryLogic.createEncounter();
+		encounter.groups.push({ ...FactoryLogic.createEncounterGroup(), slots: [ slot ] });
+		world.session.encounters.push(encounter);
+		const state = createJoined(world);
+
+		const strike = PlayerRollLogic.getUsableAbilities(minion, world.sourcebooks, []).map(a => a.ability).find(CaptainLogic.isStrike)!;
+		const used = () => PlayerHostLogic.directorUseAbility(state, world, 'minion', strike.id, RollState.Standard, 'no-map', []).state.chatLog[0].ability!.ability;
+
+		// Without a captain, it's the ability as written
+		expect(used()).toEqual(strike);
+
+		// With one, it's the ability with the captain's damage bonus
+		slot.state.captainID = 'captain';
+		expect(used()).toEqual(PlayerRollLogic.getUsableAbilities(CaptainLogic.applyBonus(minion), world.sourcebooks, []).map(a => a.ability).find(a => a.id === strike.id));
+		expect(used()).not.toEqual(strike);
+	});
+
+	test('a minion\'s strike starts with its captain\'s edge, while its squad has a captain', () => {
+		const source = Object.values(MonsterData)
+			.filter(g => g && Array.isArray(g.monsters))
+			.flatMap(g => g.monsters)
+			.find(m => m.withCaptain?.type === CaptainBonusType.Edge)!;
+		const minion = { ...Utils.copy(source), id: 'minion' };
+		const slot = { ...FactoryLogic.createEncounterSlot(source.id), monsters: [ minion ] };
+		const encounter = FactoryLogic.createEncounter();
+		encounter.groups.push({ ...FactoryLogic.createEncounterGroup(), slots: [ slot ] });
+		const strike = PlayerRollLogic.getUsableAbilities(minion, [], []).map(a => a.ability).find(CaptainLogic.isStrike)!;
+
+		expect(CaptainLogic.getStartingRollState([ encounter ], minion, strike)).toBe(RollState.Standard);
+		slot.state.captainID = 'captain';
+		expect(CaptainLogic.getStartingRollState([ encounter ], minion, strike)).toBe(RollState.Edge);
+	});
+
 	test('an ability\'s targets are the minis the player chose on the shared map that players can see, by name, each once', () => {
 		const world = createWorld();
 		// Keth and two goblins are in an encounter on the shared map; one goblin is hidden
@@ -413,30 +595,40 @@ describe('PlayerHostLogic', () => {
 		const state = createJoined(world);
 
 		const used = PlayerHostLogic.receive(state, world, { kind: 'ability-use', abilityID: 'smash', rollState: RollState.Standard, targetIDs: [ 'm-weak', 'm-strong' ] }, 'p-ann');
-		const entry = used.state.chatLog[0];
-		const outcomes = entry.ability!.outcomes!;
+		// The ability goes in the log; what it did goes on the table, for the director only
+		expect(used.state.chatLog[0].ability?.ability.name).toBe('Smash');
+		const world1 = after(world, used);
+		const item = world1.session.table[0];
+		expect(item.directorOnly).toBe(true);
+		expect(TableLogic.getForPlayer(world1.session.table, 'keth')).toEqual([]);
+		const outcomes = item.outcomes!.outcomes;
 		expect(outcomes.map(o => [ o.miniID, o.parts.map(p => [ p.text, p.status ]) ])).toEqual([
 			[ 'm-weak', [ [ '5 damage', 'pending' ], [ 'grabbed', 'pending' ] ] ],
 			[ 'm-strong', [ [ '5 damage', 'pending' ], [ 'resisted grabbed', 'none' ] ] ]
 		]);
 
 		// The weak goblin's damage and grab, applied: the session is saved with it hurt and grabbed, and everyone is sent the card again
-		const applied = PlayerHostLogic.resolveOutcome(used.state, world, entry.id, 'm-weak', null, true);
-		const save = applied.saves[0];
-		expect(save.kind).toBe('session');
-		const weak = save.kind === 'session' ? save.session.encounters[0].groups[0].slots[0].monsters[0] : null;
-		expect(weak?.state.staminaDamage).toBe(5);
-		expect(weak?.state.conditions.map(c => c.type)).toEqual([ ConditionType.Grabbed ]);
-		expect(applied.state.chatLog[0].ability!.outcomes!.map(o => o.parts.map(p => p.status))).toEqual([ [ 'done', 'done' ], [ 'pending', 'none' ] ]);
-		expect(kinds(applied.outbox)).toEqual([ 'chat-update', 'chat-update' ]);
+		const applied = PlayerHostLogic.resolveOutcome(used.state, world1, item.id, 'm-weak', null, true);
+		expect(applied.saves.map(s => s.kind)).toEqual([ 'session' ]);
+		const world2 = after(world1, applied);
+		const weak = world2.session.encounters[0].groups[0].slots[0].monsters[0];
+		expect(weak.state.staminaDamage).toBe(5);
+		expect(weak.state.conditions.map(c => c.type)).toEqual([ ConditionType.Grabbed ]);
+		expect(world2.session.table[0].outcomes!.outcomes.map(o => o.parts.map(p => p.status))).toEqual([ [ 'done', 'done' ], [ 'pending', 'none' ] ]);
 
 		// Not twice
-		expect(PlayerHostLogic.resolveOutcome(applied.state, world, entry.id, 'm-weak', null, true).saves).toEqual([]);
+		expect(after(world2, PlayerHostLogic.resolveOutcome(applied.state, world2, item.id, 'm-weak', null, true)).session.encounters[0].groups[0].slots[0].monsters[0].state.staminaDamage).toBe(5);
 
-		// The strong goblin's damage, skipped: nothing changes, but everyone sees it was skipped
-		const dismissed = PlayerHostLogic.resolveOutcome(applied.state, world, entry.id, 'm-strong', 0, false);
-		expect(dismissed.saves).toEqual([]);
-		expect(dismissed.state.chatLog[0].ability!.outcomes!.map(o => o.parts.map(p => p.status))).toEqual([ [ 'done', 'done' ], [ 'dismissed', 'none' ] ]);
+		// The strong goblin's damage, skipped: nothing else changes; with everything dealt with, it leaves the table, and the director's log keeps it
+		const dismissed = PlayerHostLogic.resolveOutcome(applied.state, world2, item.id, 'm-strong', 0, false);
+		const world3 = after(world2, dismissed);
+		expect(world3.session.table).toEqual([]);
+		expect(world3.session.encounters[0].groups[0].slots[0].monsters[1].state.staminaDamage).toBe(0);
+		const record = dismissed.state.chatLog[dismissed.state.chatLog.length - 1];
+		expect(record.record?.outcomes?.outcomes.map(o => o.parts.map(p => p.status))).toEqual([ [ 'done', 'done' ], [ 'dismissed', 'none' ] ]);
+		expect(record.to?.id).toBe(DIRECTOR_CHAT_ID);
+		// Only the director is sent it
+		expect(dismissed.outbox).toEqual([]);
 	});
 
 	test('the director asks for initiative; the first player to roll it decides which side acts first, and the encounter is set', () => {
@@ -448,32 +640,31 @@ describe('PlayerHostLogic', () => {
 		const state = createJoined(world);
 
 		const asked = PlayerHostLogic.requestInitiative(state, world, encounter.id);
-		const entry = asked.state.chatLog[0];
-		expect(entry.initiative).toEqual({ encounterID: encounter.id, encounterName: 'Goblin Ambush', roll: null, roller: null, side: null });
+		const world1 = after(world, asked);
+		const item = world1.session.table[0];
+		expect(item.initiative).toEqual({ encounterID: encounter.id, encounterName: 'Goblin Ambush', roll: null, roller: null, side: null });
 		expect(kinds(asked.outbox)).toEqual([ 'chat', 'chat' ]);
-		expect(PlayerChatLogic.isOpen(entry)).toBe(true);
 		// Not for an encounter that isn't there
-		expect(PlayerHostLogic.requestInitiative(state, world, 'nothing').state.chatLog).toEqual([]);
+		expect(PlayerHostLogic.requestInitiative(state, world, 'nothing').saves).toEqual([]);
 
-		// Ann rolls a 10: the heroes act first, and everyone is ready for the first round
-		const rolled = PlayerHostLogic.receive(asked.state, world, { kind: 'initiative-roll', entryID: entry.id }, 'p-ann');
-		const initiative = rolled.state.chatLog[0].initiative!;
+		// Ann rolls a 10: the heroes act first, and everyone is ready for the first round; it leaves the table, and the log keeps it
+		const rolled = PlayerHostLogic.receive(asked.state, world1, { kind: 'initiative-roll', itemID: item.id }, 'p-ann');
+		const world2 = after(world1, rolled);
+		expect(world2.session.table).toEqual([]);
+		expect([ world2.session.encounters[0].initiative, world2.session.encounters[0].heroes[0].state.encounterState ]).toEqual([ 'heroes', 'ready' ]);
+		const initiative = rolled.state.chatLog[rolled.state.chatLog.length - 1].record!.initiative!;
 		expect(initiative.roll?.total).toBe(10);
-		expect(initiative.roller).toEqual({ id: 'ann', name: 'Ann', heroName: 'Keth', color: PlayerHostLogic.getColorValue('red') });
+		expect(initiative.roller).toEqual({ heroID: 'keth', heroName: 'Keth', playerName: 'Ann' });
 		expect(initiative.side).toBe('heroes');
-		expect(PlayerChatLogic.isOpen(rolled.state.chatLog[0])).toBe(false);
-		const save = rolled.saves[0];
-		expect(save.kind === 'session' ? [ save.session.encounters[0].initiative, save.session.encounters[0].heroes[0].state.encounterState ] : null).toEqual([ 'heroes', 'ready' ]);
-		expect(kinds(rolled.outbox)).toEqual([ 'chat-update', 'chat-update' ]);
 
 		// Only the first roll counts
-		expect(PlayerHostLogic.receive(rolled.state, world, { kind: 'initiative-roll', entryID: entry.id }, 'p-bob').saves).toEqual([]);
+		expect(PlayerHostLogic.receive(rolled.state, world2, { kind: 'initiative-roll', itemID: item.id }, 'p-bob').saves).toEqual([]);
 
 		// The director can roll it too; a 1 means the monsters act first
-		const low = { ...world, rng: () => 0 };
-		const director = PlayerHostLogic.rollInitiative(asked.state, low, entry.id);
-		expect(director.state.chatLog[0].initiative!.side).toBe('monsters');
-		expect(director.state.chatLog[0].initiative!.roller!.name).toBe('Director');
+		const low = { ...world1, rng: () => 0 };
+		const director = PlayerHostLogic.rollInitiative(asked.state, low, item.id);
+		expect(after(low, director).session.encounters[0].initiative).toBe('monsters');
+		expect(director.state.chatLog[director.state.chatLog.length - 1].record!.initiative!.roller!.playerName).toBe('Director');
 	});
 
 	test('a player can end their hero\'s turn, only while it\'s their turn; everyone is told', () => {
@@ -690,6 +881,29 @@ describe('PlayerHostLogic', () => {
 		const alone = PlayerHostLogic.sendPing(createState(), world, map.id, 1, 1);
 		expect(alone.pings[0].label).toBe('Director');
 		expect(alone.outbox).toEqual([]);
+	});
+
+	test('a ping on a shared regional map can be anywhere on the picture, but not off it or on a level', () => {
+		const world = createWorld();
+		const regionMap = FactoryLogic.createRegionMap();
+		world.session.regionMaps.push(regionMap);
+		world.session.playerViewID = regionMap.id;
+		const state = createJoined(world);
+		const ping = (x: unknown, y: unknown, z?: unknown) => PlayerHostLogic.receive(state, { ...world, now: 2000 }, { kind: 'map-ping-send', mapID: regionMap.id, x: x, y: y, z: z } as PlayerMessage, 'p-ann').pings;
+
+		expect(ping(0.25, 0.75)[0]).toMatchObject({ mapID: regionMap.id, x: 0.25, y: 0.75, label: 'Keth' });
+		expect(ping(0, 1)).toHaveLength(1);
+		expect(ping(1.5, 0.5)).toEqual([]);
+		expect(ping(-0.1, 0.5)).toEqual([]);
+		expect(ping('0.5', 0.5)).toEqual([]);
+		expect(ping(0.5, 0.5, 1)).toEqual([]);
+
+		// The director too
+		expect(PlayerHostLogic.sendPing(createState(), world, regionMap.id, 0.5, 0.5).pings).toHaveLength(1);
+
+		// Only while it's the map being shared
+		world.session.playerViewID = null;
+		expect(PlayerHostLogic.sendPing(createState(), world, regionMap.id, 0.5, 0.5).pings).toEqual([]);
 	});
 
 	test('each player is given a colour as they join: the free one least like those in use', () => {

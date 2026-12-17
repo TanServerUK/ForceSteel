@@ -5,12 +5,15 @@ import { MapFog, MapFurniture, MapFurnitureKind, MapLight, MapMini, MapSticker, 
 import { MonsterFilter, TerrainFilter } from '@/models/filter';
 import { Montage, MontageChallenge, MontageSection } from '@/models/montage';
 import { Project, ProjectProgress } from '@/models/project';
+import { RegionMap, RegionMapPin } from '@/models/region-map';
 import { Terrain, TerrainRole } from '@/models/terrain';
 import { AbilityKeyword } from '@/enums/ability-keyword';
 import { Adventure } from '@/models/adventure';
 import { Ancestry } from '@/models/ancestry';
 import { AttitudeType } from '@/enums/attitude-type';
 import { Campaign } from '@/models/campaign';
+import { CaptainBonus } from '@/models/captain-bonus';
+import { CaptainBonusType } from '@/enums/captain-bonus-type';
 import { Career } from '@/models/career';
 import { Characteristic } from '@/enums/characteristic';
 import { Complication } from '@/models/complication';
@@ -118,7 +121,6 @@ export class FactoryLogic {
 			surges: 0,
 			victories: 0,
 			xp: 0,
-			heroTokens: 0,
 			renown: 0,
 			wealth: 1,
 			projectPoints: 0,
@@ -177,6 +179,7 @@ export class FactoryLogic {
 			negotiations: [],
 			perks: [],
 			projects: [],
+			regionMaps: [],
 			subclasses: [],
 			tacticalMaps: [],
 			terrain: [],
@@ -193,6 +196,9 @@ export class FactoryLogic {
 			montages: [],
 			negotiations: [],
 			tacticalMaps: [],
+			regionMaps: [],
+			table: [],
+			heroTokens: 0,
 			playerViewID: null,
 			campaigns: []
 		};
@@ -578,7 +584,7 @@ export class FactoryLogic {
 		freeStrikeType?: DamageType,
 		characteristics: { characteristic: Characteristic, value: number }[],
 		features: Feature[],
-		withCaptain?: string,
+		withCaptain?: CaptainBonus,
 		retainer?: { level4?: Feature, level7?: Feature, level10?: Feature }
 	}): Monster => {
 		return {
@@ -598,7 +604,7 @@ export class FactoryLogic {
 			freeStrikeType: data.freeStrikeType || DamageType.Damage,
 			characteristics: data.characteristics,
 			features: data.features,
-			withCaptain: data.withCaptain || '',
+			withCaptain: data.withCaptain || null,
 			retainer: data.retainer ?
 				{
 					level: data.level,
@@ -641,6 +647,14 @@ export class FactoryLogic {
 		return {
 			value: value,
 			mod: mod || ''
+		};
+	};
+
+	static createCaptainBonus = (type: CaptainBonusType, value = 0, text = ''): CaptainBonus => {
+		return {
+			type: type,
+			value: value,
+			text: text
 		};
 	};
 
@@ -989,6 +1003,30 @@ export class FactoryLogic {
 		};
 	};
 
+	static createRegionMap = (): RegionMap => {
+		return {
+			id: Utils.guid(),
+			name: '',
+			description: '',
+			imageData: '',
+			pins: []
+		};
+	};
+
+	static createRegionMapPin = (x: number, y: number): RegionMapPin => {
+		return {
+			id: Utils.guid(),
+			name: '',
+			notes: '',
+			kind: 'settlement',
+			color: '',
+			x: x,
+			y: y,
+			hidden: false,
+			links: []
+		};
+	};
+
 	static createMapTile = (): MapTile => {
 		return {
 			id: Utils.guid(),
@@ -1240,6 +1278,7 @@ export class FactoryLogic {
 			showDefeatedCombatants: false,
 			// Tactical Maps
 			mapDistance: 'none',
+			mapGridHints: false,
 			// Encounter / Montage Difficulty
 			heroParty: '',
 			heroCount: 4,
@@ -1263,6 +1302,7 @@ export class FactoryLogic {
 			patreonConnected: false,
 			usePatreonWarehouse: false,
 			patreonConnections: [],
+			useDropbox: false,
 			dataSource: undefined
 		};
 	};

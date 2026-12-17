@@ -1,44 +1,74 @@
-.plot-panel {
-	.plot-content-row {
-		margin: 5px;
+@use '../../../../style/plot-colors';
+
+// A piece of a plot point's content, in a plot point or in the read-through of a whole adventure
+.plot-content-row {
+	margin: 5px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+
+	.content-text {
+		&.read-aloud {
+			margin: 10px 0;
+			width: 100%;
+			border-left: 3px solid var(--fs-text);
+			border-right: 3px solid var(--fs-text);
+			background-color: var(--fs-surface-raised);
+			padding: 0 10px;
+		}
+	}
+
+	.content-image {
+		flex: 1 1 0;
 		display: flex;
-		flex-direction: row;
 		align-items: center;
-		justify-content: space-between;
-		gap: 10px;
+		justify-content: center;
 
-		.content-text {
-			&.read-aloud {
-				margin: 0 10px;
-				width: calc(100% - 20px);
-				border-left: 2px solid var(--fs-text);
-				border-right: 2px solid var(--fs-text);
-				background-color: var(--fs-surface-sunken);
-				padding: 0 10px;
-			}
+		.picture {
+			flex: 0 0 75%;
+			border: 3px solid var(--fs-border-strong);
+			border-radius: 10px;
+			object-fit: cover;
+			box-shadow: var(--fs-shadow-ambient);
 		}
+	}
 
-		.content-image {
-			flex: 1 1 0;
-			display: flex;
-			align-items: center;
-			justify-content: center;
+	.content-roll {
+		flex: 1 1 0;
+	}
 
-			.picture {
-				flex: 0 0 75%;
-				border: 3px solid var(--fs-border-strong);
-				border-radius: 10px;
-				object-fit: cover;
-				box-shadow: var(--fs-shadow-ambient);
-			}
+	.tactical-map-container {
+		overflow: hidden;
+	}
+}
+
+// Something from the Library, shown in a plot point, glows along its top in the colour of its kind,
+// as the plot point's own card on the plot map does
+.plot-content-card {
+	--plot-color: var(--fs-text-muted);
+	position: relative;
+	width: 100%;
+	padding: 5px 20px 20px 20px;
+	border: 1px solid var(--fs-card-outline);
+	border-radius: 10px;
+	background: var(--fs-surface-raised);
+	box-shadow: var(--fs-shadow-raised);
+	overflow: hidden;
+	@include plot-colors.top-glow;
+
+	&.selectable {
+		cursor: pointer;
+
+		&:hover {
+			background: var(--fs-accent-wash);
 		}
+	}
 
-		.content-roll {
-			flex: 1 1 0;
-		}
-
-		.tactical-map-container {
-			overflow: hidden;
+	@each $kind, $color in plot-colors.$kind-colors {
+		&.kind-#{$kind} {
+			--plot-color: #{$color};
 		}
 	}
 }

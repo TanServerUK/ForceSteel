@@ -1,17 +1,18 @@
-import { Alert, Modal as AntModal, Button, Checkbox, Drawer, Flex, Segmented, Space } from 'antd';
+import { Alert, Button, Checkbox, Drawer, Flex, Segmented, Space } from 'antd';
 import { AppFooter, FooterParams } from '@/components/panels/app-footer/app-footer';
 import { CheckCircleFilled, PlayCircleOutlined, ReadOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import { useHeroes, useOptions, useSession } from '@/contexts/data-context';
-import { AbilityCard } from '@/components/panels/session-cards/ability-card/ability-card';
-import { AbilityOutcomeLogic } from '@/logic/ability-outcome-logic';
 import { AbilityUseBar } from '@/components/panels/ability-use-bar/ability-use-bar';
 import { AdventureLogic } from '@/logic/adventure-logic';
 import { AppHeader } from '@/components/panels/app-header/app-header';
 import { ButtonGroup } from '@/components/controls/button-group/button-group';
+import { CaptainLogic } from '@/logic/captain-logic';
 import { Counter } from '@/models/counter';
 import { CounterRunPanel } from '@/components/panels/run/counter-run/counter-run-panel';
+import { CreatureLogic } from '@/logic/creature-logic';
 import { DIRECTOR_CHAT_ID } from '@/models/player-chat';
+import { DIRECTOR_VIEWER } from '@/logic/table-logic';
 import { Empty } from '@/components/controls/empty/empty';
 import { Encounter } from '@/models/encounter';
 import { EncounterData } from '@/data/encounter-data';
@@ -36,10 +37,13 @@ import { OptionsLogic } from '@/logic/options-logic';
 import { PanelMode } from '@/enums/panel-mode';
 import { PlayerChatPanel } from '@/components/panels/player-chat/player-chat-panel';
 import { PlayerRollLogic } from '@/logic/player-roll-logic';
+import { RegionMap } from '@/models/region-map';
+import { RegionMapPanel } from '@/components/panels/elements/region-map-panel/region-map-panel';
 import { RollState } from '@/enums/roll-state';
 import { SessionLogic } from '@/logic/session-logic';
 import { Sourcebook } from '@/models/sourcebook';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
+import { TablePanel } from '@/components/panels/table/table-panel';
 import { TacticalMap } from '@/models/tactical-map';
 import { TacticalMapDisplayType } from '@/enums/tactical-map-display-type';
 import { TacticalMapPanel } from '@/components/panels/elements/tactical-map-panel/tactical-map-panel';
@@ -63,14 +67,16 @@ interface Props {
 	startMontage: (montage: Montage) => Promise<string>;
 	startNegotiation: (negotiation: Negotiation) => Promise<string>;
 	startMap: (map: TacticalMap) => Promise<string>;
+	startRegionMap: (map: RegionMap) => Promise<string>;
 	startCounter: (counter: Counter) => Promise<string>;
 	updateHero: (hero: Hero) => void;
 	updateEncounter: (encounter: Encounter) => void;
 	updateMontage: (montage: Montage) => void;
 	updateNegotiation: (negotiation: Negotiation) => void;
 	updateMap: (map: TacticalMap, encounter?: Encounter) => void;
+	updateRegionMap: (map: RegionMap) => void;
 	updateCounter: (counter: Counter) => void;
-	finishSessionElement: (id: string) => string | null;
+	finishSessionElement: (id: string, heroTokens?: number) => string | null;
 	showEncounterTools: (encounter: Encounter, tool: string) => void;
 }
 
@@ -117,12 +123,12 @@ export const SessionDirectorPage = (props: Props) => {
 	// The ability the director is using, as someone: the map its targets are chosen on, and the minis chosen
 	const [ directorPick, setDirectorPick ] = useState<{ mapID: string, actorID: string, abilityID: string, rollState: RollState, targetIDs: string[] } | null>(null);
 	// Not hosting, there's no chat: the card for the ability just used is shown instead (by its chat entry)
-	const [ usedEntryID, setUsedEntryID ] = useState<string | null>(null);
 	useTitle('Session');
 
 	// A hero or monster in the session's encounters (or a hero in the hero list), by ID
 	const findCreature = (id: string): Hero | Monster | null => session.encounters.map(e => EncounterLogic.getCombatant(e, id)).find(c => !!c) ?? heroes.find(h => h.id === id) ?? null;
-	const getAbilities = (creature: Hero | Monster) => PlayerRollLogic.getUsableAbilities(creature, props.sourcebooks, settings.shownStandardAbilities);
+	// A minion in a squad with a captain uses its abilities with its captain bonus applied
+	const getAbilities = (creature: Hero | Monster) => PlayerRollLogic.getUsableAbilities(CreatureLogic.isMonster(creature) ? CaptainLogic.getActingMonster(session.encounters, creature) : creature, props.sourcebooks, settings.shownStandardAbilities);
 
 	const getSelector = () => {
 		const options = AdventureLogic.getContentOptions(session).map(o => {
@@ -167,7 +173,7 @@ export const SessionDirectorPage = (props: Props) => {
 								return map ?
 									ability => {
 										setSelectedElementID(map.id);
-										setDirectorPick({ mapID: map.id, actorID: creature.id, abilityID: ability.id, rollState: RollState.Standard, targetIDs: [] });
+										setDirectorPick({ mapID: map.id, actorID: creature.id, abilityID: ability.id, rollState: CaptainLogic.getStartingRollState(session.encounters, creature, ability), targetIDs: [] });
 									}
 									: undefined;
 							}}
@@ -204,6 +210,9 @@ export const SessionDirectorPage = (props: Props) => {
 
 			const map = session.tacticalMaps.find(tm => tm.id === selectedElementID);
 			if (map) {
+				// The party can be put on the map without an encounter (to explore, say): the heroes being played while hosting,
+				// otherwise the party encounters start with, otherwise every active hero
+				const mapHeroes = SessionLogic.getStartingHeroes(heroes, settings, playerHost.claimedHeroes) ?? heroes.filter(h => h.isActive);
 				// The ability being used, as whoever, on this map
 				const pick = directorPick && (directorPick.mapID === map.id) ? directorPick : null;
 				const pickActor = pick ? findCreature(pick.actorID) : null;
@@ -215,6 +224,7 @@ export const SessionDirectorPage = (props: Props) => {
 							map={map}
 							display={TacticalMapDisplayType.DirectorEdit}
 							encounters={session.encounters}
+							heroes={mapHeroes}
 							sourcebooks={props.sourcebooks}
 							mode={PanelMode.Full}
 							updateMap={props.updateMap}
@@ -224,7 +234,7 @@ export const SessionDirectorPage = (props: Props) => {
 							onPing={(session.playerViewID === map.id) && (!!playerHost.code || secondScreen.open) ? (x, y, z) => playerHost.sendPing(map.id, x, y, z) : undefined}
 							measures={playerHost.measures}
 							onMeasure={(session.playerViewID === map.id) && (!!playerHost.code || secondScreen.open) ? playerHost.sendMeasure : undefined}
-							onUseAbility={(creature, ability) => setDirectorPick({ mapID: map.id, actorID: creature.id, abilityID: ability.id, rollState: RollState.Standard, targetIDs: [] })}
+							onUseAbility={(creature, ability) => setDirectorPick({ mapID: map.id, actorID: creature.id, abilityID: ability.id, rollState: CaptainLogic.getStartingRollState(session.encounters, creature, ability), targetIDs: [] })}
 							targetIDs={pick ? pick.targetIDs : undefined}
 							footer={
 								pick && pickActor && pickAbility ?
@@ -237,16 +247,47 @@ export const SessionDirectorPage = (props: Props) => {
 										reactionUsed={!!pickActor.state.reactionUsed}
 										onCancel={() => setDirectorPick(null)}
 										onUse={() => {
-											const entry = playerHost.sendAbility(pick.actorID, pick.abilityID, pick.rollState, pick.mapID, pick.targetIDs);
-											if (entry && !playerHost.code) {
-												setUsedEntryID(entry.id);
-											}
+											// What it does to its targets goes on the table, for the director to apply (hosting or not)
+											playerHost.sendAbility(pick.actorID, pick.abilityID, pick.rollState, pick.mapID, pick.targetIDs);
 											setDirectorPick(null);
 										}}
 									/>
 									: null
 							}
 							onToggleTarget={pick ? id => setDirectorPick(p => p ? { ...p, targetIDs: p.targetIDs.includes(id) ? p.targetIDs.filter(t => t !== id) : [ ...p.targetIDs, id ] } : p) : undefined}
+						/>
+					</div>
+				);
+			}
+
+			const regionMap = session.regionMaps.find(rm => rm.id === selectedElementID);
+			if (regionMap) {
+				return (
+					<div className='session-page-content-container region-map'>
+						<RegionMapPanel
+							key={regionMap.id}
+							map={regionMap}
+							display='edit'
+							sourcebooks={props.sourcebooks}
+							onChange={props.updateRegionMap}
+							pings={playerHost.pings}
+							onPing={(session.playerViewID === regionMap.id) && (!!playerHost.code || secondScreen.open) ? (x, y) => playerHost.sendPing(regionMap.id, x, y) : undefined}
+							onStart={(kind, element) => {
+								switch (kind) {
+									case 'encounter':
+										props.startEncounter(element as Encounter).then(setSelectedElementID);
+										break;
+									case 'montage':
+										props.startMontage(element as Montage).then(setSelectedElementID);
+										break;
+									case 'negotiation':
+										props.startNegotiation(element as Negotiation).then(setSelectedElementID);
+										break;
+									case 'tactical-map':
+										props.startMap(element as TacticalMap).then(setSelectedElementID);
+										break;
+								}
+							}}
 						/>
 					</div>
 				);
@@ -291,6 +332,10 @@ export const SessionDirectorPage = (props: Props) => {
 
 		const startMap = (map: TacticalMap) => {
 			props.startMap(map).then(setSelectedElementID);
+		};
+
+		const startRegionMap = (map: RegionMap) => {
+			props.startRegionMap(map).then(setSelectedElementID);
 		};
 
 		const startCounter = () => {
@@ -443,6 +488,27 @@ export const SessionDirectorPage = (props: Props) => {
 						}
 					</Space>
 				);
+			case 'region-map':
+				return (
+					<Space orientation='vertical' style={{ width: '100%' }}>
+						<div className='ds-text bold-text'>Your regional maps:</div>
+						{
+							SourcebookLogic.getRegionMaps(props.sourcebooks).map(rm => (
+								<Button key={rm.id} block={true} onClick={() => startRegionMap(rm)}>{rm.name || 'Unnamed Regional Map'}</Button>
+							))
+						}
+						{
+							SourcebookLogic.getRegionMaps(props.sourcebooks).length === 0 ?
+								<Alert
+									type='warning'
+									showIcon={true}
+									title='You have not created any regional maps.'
+									action={<Button type='text' title='Regional Maps' icon={<ReadOutlined />} onClick={() => navigation.goToLibrary('region-map')} />}
+								/>
+								: null
+						}
+					</Space>
+				);
 			case 'counter':
 				return (
 					<Space orientation='vertical' style={{ width: '100%' }}>
@@ -511,8 +577,8 @@ export const SessionDirectorPage = (props: Props) => {
 		setEncounterRewards({ ...encounterRewards, victories: getEncounterWorth(finishingEncounter, ids).victories });
 	};
 
-	const finishSessionElement = (id: string) => {
-		const nextID = props.finishSessionElement(id);
+	const finishSessionElement = (id: string, heroTokens = 0) => {
+		const nextID = props.finishSessionElement(id, heroTokens);
 		setSelectedElementID(nextID);
 	};
 
@@ -538,11 +604,11 @@ export const SessionDirectorPage = (props: Props) => {
 			copy.state.victories += encounterRewards.victories;
 			copy.state.wealth += encounterRewards.wealth;
 			copy.state.renown += encounterRewards.renown;
-			copy.state.heroTokens += encounterRewards.heroTokens;
 			props.updateHero(copy);
 		});
 
-		finishSessionElement(finishingEncounter.id);
+		// Hero tokens are the party's: they go on the table
+		finishSessionElement(finishingEncounter.id, encounterRewards.heroTokens);
 		closeEncounterRewards();
 	};
 
@@ -617,7 +683,7 @@ export const SessionDirectorPage = (props: Props) => {
 										<Flex key={hero.id} align='center' justify='space-between' gap={10} className='reward-hero-row'>
 											<div className='ds-text bold-text'>{hero.name || 'Unnamed Hero'}</div>
 											<div className='ds-text compact-text'>
-												Victories {hero.state.victories}{encounterRewards.victories > 0 ? ` → ${hero.state.victories + encounterRewards.victories}` : ''}; Wealth {hero.state.wealth}; Renown {hero.state.renown}; Hero Tokens {hero.state.heroTokens}
+												Victories {hero.state.victories}{encounterRewards.victories > 0 ? ` → ${hero.state.victories + encounterRewards.victories}` : ''}; Wealth {hero.state.wealth}; Renown {hero.state.renown}
 											</div>
 										</Flex>
 									))
@@ -650,6 +716,9 @@ export const SessionDirectorPage = (props: Props) => {
 									value={encounterRewards.heroTokens}
 									onChange={value => setReward('heroTokens', value)}
 								/>
+								<div className='ds-text dimmed-text'>
+									The party has {session.heroTokens === 1 ? '1 hero token' : `${session.heroTokens} hero tokens`}{encounterRewards.heroTokens > 0 ? `; this makes ${session.heroTokens + encounterRewards.heroTokens}` : ''}. They're on the table.
+								</div>
 							</Space>
 						</Space>
 					}
@@ -659,51 +728,19 @@ export const SessionDirectorPage = (props: Props) => {
 		);
 	};
 
-	// The card for an ability the director used while not hosting: what it did, and what it did to each target, to apply or skip
-	const getUsedAbilityModal = () => {
-		const entry = usedEntryID ? playerHost.chat.find(e => e.id === usedEntryID) : undefined;
-		return (
-			<AntModal
-				open={!!entry && !!entry.ability}
-				title={entry?.hero ?? undefined}
-				footer={null}
-				width={420}
-				onCancel={() => setUsedEntryID(null)}
-				destroyOnHidden={true}
-			>
-				{
-					entry && entry.ability ?
-						<AbilityCard
-							entry={entry}
-							ability={entry.ability}
-							selfID={DIRECTOR_CHAT_ID}
-							heroes={[ ...(session.encounters.flatMap(e => e.heroes)), ...heroes ]}
-							onResolveOutcome={(miniID, part, accept) => playerHost.resolveOutcome(entry.id, miniID, part, accept)}
-						/>
-						: null
-				}
-			</AntModal>
-		);
-	};
-
 	// While hosting, show how many players are connected
 	const hostingLabel = playerHost.code ? `Hosting (${playerHost.players.length})` : 'Hosting';
 
-	// Abilities players have used whose results the director hasn't dealt with yet; clicking goes to the oldest
-	const getWaitingButton = () => {
-		const waiting = playerHost.chat.filter(e => AbilityOutcomeLogic.getPendingCount(e.ability?.outcomes) > 0);
-		if (waiting.length === 0) {
-			return null;
-		}
-		const show = () => document
-			.querySelector(`.session-director-page-chat [data-entry-id="${waiting[0].id}"]`)
-			?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-		return (
-			<Button className='session-director-page-waiting' size='small' onClick={show}>
-				{waiting.length === 1 ? '1 ability to resolve' : `${waiting.length} abilities to resolve`}
-			</Button>
-		);
-	};
+	// The party, who can be asked for things on the table
+	const tableHeroes = playerHost.campaignHeroes.map(h => ({ id: h.id, name: h.name || 'Unnamed Hero' }));
+	// Who the director can spend hero tokens for: the party, or (without a campaign) the heroes in the session's encounters
+	const tokenHeroes = tableHeroes.length > 0
+		? tableHeroes
+		: session.encounters.flatMap(e => e.heroes)
+			.filter((h, n, all) => all.findIndex(x => x.id === h.id) === n)
+			.map(h => ({ id: h.id, name: h.name || 'Unnamed Hero' }));
+	// The sidebar shows while hosting, or while something is on the table (such as what an ability did, to apply, or hero tokens)
+	const showSidebar = !!playerHost.code || (playerHost.table.length > 0) || (playerHost.heroTokens > 0);
 
 	return (
 		<ErrorBoundary>
@@ -721,7 +758,7 @@ export const SessionDirectorPage = (props: Props) => {
 										<Segmented
 											name='startelements'
 											block={true}
-											options={[ 'encounter', 'montage', 'negotiation', 'map', 'counter' ].map(o => ({ value: o, label: Format.capitalize(o) }))}
+											options={[ 'encounter', 'montage', 'negotiation', 'map', 'region-map', 'counter' ].map(o => ({ value: o, label: Format.elementKind(o) }))}
 											value={startElement}
 											onChange={setStartElement}
 										/>
@@ -745,21 +782,44 @@ export const SessionDirectorPage = (props: Props) => {
 						</div>
 					</ErrorBoundary>
 					{
-						playerHost.code ?
+						showSidebar ?
 							<ErrorBoundary>
 								<div className='session-director-page-chat'>
-									<HeaderText extra={getWaitingButton()}>Chat</HeaderText>
-									<PlayerChatPanel
-										entries={playerHost.chat}
-										selfID={DIRECTOR_CHAT_ID}
-										recipients={playerHost.chatRecipients}
-										onSend={playerHost.sendChat}
-										onRoll={(spec, _characteristic, rollState, modifier) => playerHost.sendRoll(spec, rollState, modifier)}
-										onRequestRoll={playerHost.requestRoll}
-										onResolveOutcome={playerHost.resolveOutcome}
-										onRollInitiative={playerHost.rollInitiative}
-										heroes={[ ...(session.encounters.flatMap(e => e.heroes)), ...heroes ]}
-									/>
+									<div className='session-director-page-table'>
+										<TablePanel
+											items={playerHost.table}
+											viewer={DIRECTOR_VIEWER}
+											sourcebooks={props.sourcebooks}
+											heroes={tableHeroes}
+											onRollInitiative={playerHost.rollInitiative}
+											onResolveOutcome={playerHost.resolveOutcome}
+											onRemove={playerHost.removeTableItem}
+											onRequestRoll={playerHost.code ? playerHost.requestRoll : undefined}
+											onRequestPoll={playerHost.code ? playerHost.requestPoll : undefined}
+											onOfferItems={playerHost.code ? playerHost.offerItems : undefined}
+											heroTokens={playerHost.heroTokens}
+											tokenHeroes={tokenHeroes}
+											onSpendHeroTokens={playerHost.spendHeroTokens}
+											onSetHeroTokens={playerHost.setHeroTokens}
+										/>
+									</div>
+									{
+										playerHost.code ?
+											<>
+												<HeaderText>Chat</HeaderText>
+												<PlayerChatPanel
+													entries={playerHost.chat}
+													selfID={DIRECTOR_CHAT_ID}
+													viewer={DIRECTOR_VIEWER}
+													recipients={playerHost.chatRecipients}
+													onSend={playerHost.sendChat}
+													onRoll={(spec, _characteristic, rollState, modifier) => playerHost.sendRoll(spec, rollState, modifier)}
+													sourcebooks={props.sourcebooks}
+													heroes={[ ...(session.encounters.flatMap(e => e.heroes)), ...heroes ]}
+												/>
+											</>
+											: null
+									}
 								</div>
 							</ErrorBoundary>
 							: null
@@ -771,7 +831,6 @@ export const SessionDirectorPage = (props: Props) => {
 					params={props.params}
 				/>
 				{getEncounterRewards()}
-				{getUsedAbilityModal()}
 			</div>
 		</ErrorBoundary>
 	);
