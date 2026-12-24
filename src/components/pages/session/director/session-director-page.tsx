@@ -37,6 +37,7 @@ import { OptionsLogic } from '@/logic/options-logic';
 import { PanelMode } from '@/enums/panel-mode';
 import { PlayerChatPanel } from '@/components/panels/player-chat/player-chat-panel';
 import { PlayerRollLogic } from '@/logic/player-roll-logic';
+import { PlayerViewLogic } from '@/logic/player-view-logic';
 import { RegionMap } from '@/models/region-map';
 import { RegionMapPanel } from '@/components/panels/elements/region-map-panel/region-map-panel';
 import { RollState } from '@/enums/roll-state';
@@ -53,6 +54,7 @@ import { useIsSmall } from '@/hooks/use-is-small';
 import { useNavigation } from '@/hooks/use-navigation';
 import { usePlayerHostContext } from '@/hooks/use-player-host';
 import { useSecondScreenContext } from '@/hooks/use-second-screen';
+import { useSharedFilesContext } from '@/hooks/use-shared-files';
 import { useTitle } from '@/hooks/use-title';
 
 import './session-director-page.scss';
@@ -97,6 +99,7 @@ const emptyRewards: EncounterRewards = {
 export const SessionDirectorPage = (props: Props) => {
 	const playerHost = usePlayerHostContext();
 	const secondScreen = useSecondScreenContext();
+	const sharedFiles = useSharedFilesContext();
 	const isSmall = useIsSmall();
 	const settings = useOptions();
 	const heroes = useHeroes();
@@ -128,7 +131,7 @@ export const SessionDirectorPage = (props: Props) => {
 	// A hero or monster in the session's encounters (or a hero in the hero list), by ID
 	const findCreature = (id: string): Hero | Monster | null => session.encounters.map(e => EncounterLogic.getCombatant(e, id)).find(c => !!c) ?? heroes.find(h => h.id === id) ?? null;
 	// A minion in a squad with a captain uses its abilities with its captain bonus applied
-	const getAbilities = (creature: Hero | Monster) => PlayerRollLogic.getUsableAbilities(CreatureLogic.isMonster(creature) ? CaptainLogic.getActingMonster(session.encounters, creature) : creature, props.sourcebooks, settings.shownStandardAbilities);
+	const getAbilities = (creature: Hero | Monster) => PlayerRollLogic.getUsableAbilities(CreatureLogic.isMonster(creature) ? CaptainLogic.getActingMonster(session.encounters, creature) : creature, props.sourcebooks);
 
 	const getSelector = () => {
 		const options = AdventureLogic.getContentOptions(session).map(o => {
@@ -138,17 +141,43 @@ export const SessionDirectorPage = (props: Props) => {
 			};
 		});
 
-		if (options.length <= 1) {
+		// Only a map or a file can be shared; anything else (or a file that's gone since a reload) is nothing
+		const sharing = session.tacticalMaps.some(tm => tm.id === session.playerViewID)
+			|| session.regionMaps.some(rm => rm.id === session.playerViewID)
+			|| !!PlayerViewLogic.getShownFile(session, sharedFiles.files);
+		// Someone's watching (the second screen, or players), with nothing chosen for them to see
+		const watched = secondScreen.open || !!playerHost.code;
+
+		// With nobody watching and nothing to switch between, there's nothing for the bar to do
+		if (!watched && (options.length <= 1)) {
 			return null;
 		}
 
 		return (
 			<div className='session-page-content-selector'>
-				<Segmented
-					options={options}
-					value={selectedElementID}
-					onChange={setSelectedElementID}
-				/>
+				<div className='session-page-content-selector-options'>
+					{
+						options.length > 0 ?
+							<Segmented
+								options={options}
+								value={selectedElementID}
+								onChange={setSelectedElementID}
+							/>
+							: null
+					}
+				</div>
+				{
+					watched && !sharing ?
+						<Alert
+							className='session-page-content-selector-sharing'
+							type='warning'
+							showIcon={true}
+							title={secondScreen.open && !playerHost.code ? 'Nothing is being shared on the second screen.' : 'Nothing is being shared with your players.'}
+							action={<Button onClick={props.showSharing}>Sharing</Button>}
+						/>
+						:
+						<Button className='session-page-content-selector-sharing' onClick={props.showSharing}>Sharing</Button>
+				}
 			</div>
 		);
 	};
@@ -751,6 +780,7 @@ export const SessionDirectorPage = (props: Props) => {
 							{
 								type: 'dropdown',
 								label: isSmall ? undefined : 'Start',
+								tooltip: 'Start',
 								icon: <PlayCircleOutlined />,
 								primary: true,
 								popover: (

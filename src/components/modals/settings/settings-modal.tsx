@@ -12,7 +12,6 @@ import { Empty } from '@/components/controls/empty/empty';
 import { Expander } from '@/components/controls/expander/expander';
 import { FeatureFlags } from '@/utils/feature-flags';
 import { Field } from '@/components/controls/field/field';
-import { HeaderText } from '@/components/controls/header-text/header-text';
 import { LabelControl } from '@/components/controls/label-control/label-control';
 import { Modal } from '@/components/modals/modal/modal';
 import { NumberSpin } from '@/components/controls/number-spin/number-spin';
@@ -78,9 +77,28 @@ export const SettingsModal = (props: Props) => {
 			saveOptions(copy);
 		};
 
-		const setShow3DDice = (value: boolean) => {
+		const setDice = (value: 'plastic' | 'metal' | 'stone' | 'gem' | 'glass' | '') => {
 			const copy = Utils.copy(options);
-			copy.show3DDice = value;
+			if (value === '') {
+				copy.show3DDice = false;
+			} else {
+				copy.show3DDice = true;
+				copy.diceStyle = value;
+			}
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setMotion = (value: 'off' | 'subtle' | 'full') => {
+			const copy = Utils.copy(options);
+			copy.motion = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setSignatureDisplay = (value: 'none' | 'gold edge' | 'gilt' | 'foil') => {
+			const copy = Utils.copy(options);
+			copy.signatureDisplay = value;
 			setOptions(copy);
 			saveOptions(copy);
 		};
@@ -99,7 +117,59 @@ export const SettingsModal = (props: Props) => {
 						]}
 					/>
 					<Toggle label='Show data source' value={options.showDataSource} onChange={setShowDataSource} />
-					<Toggle label='Show 3D dice when rolling' value={options.show3DDice} onChange={setShow3DDice} />
+					<LabelControl
+						label='Dice'
+						control={
+							<Select
+								style={{ width: '100%' }}
+								aria-label='Dice'
+								options={[
+									{ value: '', label: 'Off' },
+									{ value: 'plastic', label: 'Plastic' },
+									{ value: 'metal', label: 'Metal' },
+									{ value: 'stone', label: 'Stone' },
+									{ value: 'gem', label: 'Gem' },
+									{ value: 'glass', label: 'Glass' }
+								]}
+								optionRender={o => <div className='ds-text'>{o.data.label}</div>}
+								value={options.show3DDice ? options.diceStyle : ''}
+								onChange={setDice}
+							/>
+						}
+					/>
+					<LabelControl
+						label='Motion'
+						control={
+							<Segmented
+								name='motion'
+								block={true}
+								options={[
+									{ value: 'off', label: 'Off' },
+									{ value: 'subtle', label: 'Subtle' },
+									{ value: 'full', label: 'Full' }
+								]}
+								value={options.motion}
+								onChange={setMotion}
+							/>
+						}
+					/>
+					<LabelControl
+						label='Signature ability cards'
+						control={
+							<Segmented
+								name='signaturedisplay'
+								block={true}
+								options={[
+									{ value: 'none', label: 'None' },
+									{ value: 'gold edge', label: 'Edge' },
+									{ value: 'gilt', label: 'Gilt' },
+									{ value: 'foil', label: 'Foil' }
+								]}
+								value={options.signatureDisplay}
+								onChange={setSignatureDisplay}
+							/>
+						}
+					/>
 				</Space>
 			</Expander>
 		);
@@ -109,6 +179,70 @@ export const SettingsModal = (props: Props) => {
 		const setXPPerLevel = (value: number) => {
 			const copy = Utils.copy(options);
 			copy.xpPerLevel = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		return (
+			<Expander title='Heroes'>
+				<Space orientation='vertical' style={{ width: '100%' }}>
+					<NumberSpin label='XP per level' min={1} value={options.xpPerLevel} onChange={setXPPerLevel} />
+				</Space>
+			</Expander>
+		);
+	};
+
+	const getHeroesInteractive = () => {
+		const setAbilityWidth = (value: PanelWidth) => {
+			const copy = Utils.copy(options);
+			copy.abilityWidth = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		return (
+			<Expander title='Heroes - Interactive View'>
+				<Space orientation='vertical' style={{ width: '100%' }}>
+					<LabelControl
+						label='Ability card width'
+						control={
+							<Segmented
+								name='abilitywidth'
+								block={true}
+								options={[
+									{ value: PanelWidth.Narrow, label: 'S' },
+									{ value: PanelWidth.Medium, label: 'M' },
+									{ value: PanelWidth.Wide, label: 'L' },
+									{ value: PanelWidth.ExtraWide, label: 'XL' }
+								]}
+								value={options.abilityWidth}
+								onChange={setAbilityWidth}
+							/>
+						}
+					/>
+				</Space>
+			</Expander>
+		);
+	};
+
+	const getHeroesClassic = () => {
+		const setIncludePlayState = (value: boolean) => {
+			const copy = Utils.copy(options);
+			copy.includePlayState = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setShowPowerRollCalculation = (value: boolean) => {
+			const copy = Utils.copy(options);
+			copy.showPowerRollCalculation = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
+		const setFeaturesInclude = (value: 'minimal' | 'no-basic' | 'all') => {
+			const copy = Utils.copy(options);
+			copy.featuresInclude = value;
 			setOptions(copy);
 			saveOptions(copy);
 		};
@@ -149,127 +283,6 @@ export const SettingsModal = (props: Props) => {
 		};
 
 		return (
-			<Expander title='Heroes'>
-				<Space orientation='vertical' style={{ width: '100%' }}>
-					<NumberSpin label='XP per level' min={1} value={options.xpPerLevel} onChange={setXPPerLevel} />
-					<div>
-						<LabelControl
-							label='Show standard abilities'
-							control={
-								<Segmented
-									block={true}
-									options={[
-										{ value: 'none', label: 'None' },
-										{ value: 'custom', label: 'Custom' },
-										{ value: 'all', label: 'All' }
-									]}
-									value={standardAbilitiesMode}
-									onChange={setShownStandardAbilitiesValue}
-								/>
-							}
-						/>
-						{
-							standardAbilitiesMode === 'custom' ?
-								<Button block={true} onClick={() => setShowAbilitySelector(true)}>Select Abilities</Button>
-								: null
-						}
-					</div>
-				</Space>
-				<Drawer open={showAbilitySelector} onClose={closeStandardAbilitiesModal} closeIcon={null} size={500}>
-					<StandardAbilitySelectModal
-						abilityIDs={options.shownStandardAbilities}
-						onSelect={setShownStandardAbilities}
-						onClose={closeStandardAbilitiesModal}
-					/>
-				</Drawer>
-			</Expander>
-		);
-	};
-
-	const getHeroesInteractive = () => {
-		const setShowSkillsInGroups = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.showSkillsInGroups = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setSinglePage = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.singlePage = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setCompactView = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.compactView = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setAbilityWidth = (value: PanelWidth) => {
-			const copy = Utils.copy(options);
-			copy.abilityWidth = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		return (
-			<Expander title='Heroes - Interactive View'>
-				<Space orientation='vertical' style={{ width: '100%' }}>
-					<Toggle label='Show skills in groups' value={options.showSkillsInGroups} onChange={setShowSkillsInGroups} />
-					<LabelControl
-						label='Ability card width'
-						control={
-							<Segmented
-								name='abilitywidth'
-								block={true}
-								disabled={options.compactView}
-								options={[
-									{ value: PanelWidth.Narrow, label: 'S' },
-									{ value: PanelWidth.Medium, label: 'M' },
-									{ value: PanelWidth.Wide, label: 'L' },
-									{ value: PanelWidth.ExtraWide, label: 'XL' }
-								]}
-								value={options.abilityWidth}
-								onChange={setAbilityWidth}
-							/>
-						}
-					/>
-					<div>
-						<HeaderText level={3}>View</HeaderText>
-						<Toggle label='Single page' value={options.singlePage} onChange={setSinglePage} />
-						<Toggle label='Compact' value={options.compactView} onChange={setCompactView} />
-					</div>
-				</Space>
-			</Expander>
-		);
-	};
-
-	const getHeroesClassic = () => {
-		const setIncludePlayState = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.includePlayState = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setShowPowerRollCalculation = (value: boolean) => {
-			const copy = Utils.copy(options);
-			copy.showPowerRollCalculation = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		const setFeaturesInclude = (value: 'minimal' | 'no-basic' | 'all') => {
-			const copy = Utils.copy(options);
-			copy.featuresInclude = value;
-			setOptions(copy);
-			saveOptions(copy);
-		};
-
-		return (
 			<Expander title='Heroes - Classic View'>
 				<Space orientation='vertical' style={{ width: '100%' }}>
 					<Toggle label='Show play state' value={options.includePlayState} onChange={setIncludePlayState} />
@@ -302,7 +315,36 @@ export const SettingsModal = (props: Props) => {
 							/>
 						}
 					/>
+					<div>
+						<LabelControl
+							label='Show standard abilities'
+							control={
+								<Segmented
+									block={true}
+									options={[
+										{ value: 'none', label: 'None' },
+										{ value: 'custom', label: 'Custom' },
+										{ value: 'all', label: 'All' }
+									]}
+									value={standardAbilitiesMode}
+									onChange={setShownStandardAbilitiesValue}
+								/>
+							}
+						/>
+						{
+							standardAbilitiesMode === 'custom' ?
+								<Button block={true} onClick={() => setShowAbilitySelector(true)}>Select Abilities</Button>
+								: null
+						}
+					</div>
 				</Space>
+				<Drawer open={showAbilitySelector} onClose={closeStandardAbilitiesModal} closeIcon={null} size={500}>
+					<StandardAbilitySelectModal
+						abilityIDs={options.shownStandardAbilities}
+						onSelect={setShownStandardAbilities}
+						onClose={closeStandardAbilitiesModal}
+					/>
+				</Drawer>
 			</Expander>
 		);
 	};

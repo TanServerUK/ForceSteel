@@ -3,7 +3,7 @@ import { HERO_TOKEN_SPENDS, HeroTokenLogic } from '@/logic/hero-token-logic';
 import { ArrowUpOutlined } from '@ant-design/icons';
 import { Characteristic } from '@/enums/characteristic';
 import { Collections } from '@/utils/collections';
-import { DiceTray } from '@/components/panels/dice-tray/dice-tray';
+import { DiceThrow } from '@/components/panels/dice-stage/dice-throw';
 import { DieResult } from '@/models/die-result';
 import { FactoryLogic } from '@/logic/factory-logic';
 import { FeatureType } from '@/enums/feature-type';
@@ -213,16 +213,8 @@ export const HeroResourcesPanel = (props: Props) => {
 		const endEncounter = () => {
 			const copy = Utils.copy(hero);
 
-			HeroLogic.getFeatures(copy, false)
-				.map(f => f.feature)
-				.filter(f => f.type === FeatureType.HeroicResource)
-				.filter(f => f.data.type === 'heroic')
-				.forEach(f => f.data.value = 0);
+			HeroLogic.endEncounter(copy);
 
-			HeroLogic.resetGains(copy);
-
-			copy.state.victories += 1;
-			copy.state.surges = 0;
 			setHero(copy);
 			props.onChange(copy);
 		};
@@ -326,7 +318,7 @@ export const HeroResourcesPanel = (props: Props) => {
 									</div>
 									{
 										dice ?
-											<DiceTray dice={dice} onSettled={onDiceSettled} onReroll={() => setRolling(true)} />
+											<DiceThrow dice={dice} onSettled={onDiceSettled} onReroll={() => setRolling(true)} />
 											: null
 									}
 									<Button

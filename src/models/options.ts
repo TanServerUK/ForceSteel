@@ -6,13 +6,16 @@ export interface Options {
 	cookieConsent: boolean;
 	showDataSource: boolean;
 	show3DDice: boolean;
+	// What the 3D dice look like they're made of
+	diceStyle: 'plastic' | 'metal' | 'stone' | 'gem' | 'glass';
+	// How a signature ability's card is picked out from the rest
+	signatureDisplay: 'none' | 'gold edge' | 'gilt' | 'foil';
+	// How much moves when something changes: nothing, just what shows where things went, or that plus the flourishes
+	motion: 'off' | 'subtle' | 'full';
 	// Hero
 	shownStandardAbilities: string[];
 	xpPerLevel: number;
 	// Hero: Modern Sheet
-	singlePage: boolean;
-	showSkillsInGroups: boolean;
-	compactView: boolean;
 	abilityWidth: PanelWidth;
 	// Hero: Classic Sheet
 	includePlayState: boolean;

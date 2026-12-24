@@ -202,6 +202,7 @@ export const HeroListPage = (props: Props) => {
 							{
 								type: 'dropdown',
 								label: isSmall ? undefined : 'Add',
+								tooltip: 'Add',
 								icon: <PlusOutlined />,
 								primary: true,
 								popover: (
@@ -260,6 +261,7 @@ export const HeroListPage = (props: Props) => {
 							{
 								type: 'button',
 								label: isSmall ? undefined : 'Party',
+								tooltip: 'Party',
 								icon: <TeamOutlined />,
 								disabled: getHeroes(activeTab).filter(h => h.isActive).length < 2,
 								onClick: () => props.showParty(activeTab)

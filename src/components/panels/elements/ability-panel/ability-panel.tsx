@@ -1,7 +1,7 @@
 import { Ability, AbilitySectionField, AbilitySectionPackage, AbilitySectionRoll, AbilitySectionText } from '@/models/ability';
-import { Alert, Flex, Space, Tag } from 'antd';
+import { Alert, Flex, Popover, Space, Tag } from 'antd';
 import { CSSProperties, Fragment, useState } from 'react';
-import { CopyOutlined, ThunderboltFilled, ThunderboltOutlined } from '@ant-design/icons';
+import { CopyOutlined, ThunderboltFilled, ThunderboltOutlined, WarningFilled } from '@ant-design/icons';
 import { HeaderTag, HeaderText } from '@/components/controls/header-text/header-text';
 import { Pill, ResourcePill } from '@/components/controls/pill/pill';
 import { AbilityData } from '@/data/ability-data';
@@ -15,6 +15,7 @@ import { ConditionType } from '@/enums/condition-type';
 import { ErrorBoundary } from '@/components/controls/error-boundary/error-boundary';
 import { FeatureType } from '@/enums/feature-type';
 import { Field } from '@/components/controls/field/field';
+import { FormatLogic } from '@/logic/format-logic';
 import { Hero } from '@/models/hero';
 import { HeroLogic } from '@/logic/hero-logic';
 import { Markdown } from '@/components/controls/markdown/markdown';
@@ -37,8 +38,14 @@ interface Props {
 	repeatable?: boolean;
 	tags?: HeaderTag[];
 	highlightTier?: number;
+	// Whether the rolled tier came from a critical hit
+	highlightCritical?: boolean;
 	odds?: number[];
 	mode?: PanelMode;
+	// How the conditions that affect the ability are shown: each spelled out in a box of its own or, where the card is one of many and they're explained elsewhere on screen, named on one line (and spelled out in each one's tooltip)
+	warnings?: 'full' | 'brief';
+	// A row is the ability at a glance, for a list on a small screen: its name, what it costs, and how and on whom it's used
+	layout?: 'card' | 'row';
 	style?: CSSProperties;
 }
 
@@ -189,10 +196,25 @@ export const AbilityPanel = (props: Props) => {
 		return warnings;
 	};
 
+	// Each condition by name, with what it does to this ability a hover (or a tap) away.
+	// A chip keeps its clicks to itself, as the card or row it's on is usually something to click as well
+	const getWarningChips = () => {
+		return getWarnings().map((warn, n) => (
+			<Popover
+				key={n}
+				trigger={[ 'hover', 'click' ]}
+				title={warn.label}
+				content={<div style={{ maxWidth: '260px' }}>{warn.text}</div>}
+			>
+				<span className='warning-name' onClick={e => e.stopPropagation()}>{warn.label}</span>
+			</Popover>
+		));
+	};
+
 	const getRibbon = () => {
 		if (isSignature) {
 			return (
-				<Pill>Signature</Pill>
+				<Pill className='signature'>Signature</Pill>
 			);
 		}
 
@@ -249,6 +271,7 @@ export const AbilityPanel = (props: Props) => {
 						creature={props.hero || props.monster}
 						autoCalc={autoCalc}
 						highlightTier={props.highlightTier}
+						highlightCritical={props.highlightCritical}
 						odds={props.odds}
 					/>
 				);
@@ -284,6 +307,45 @@ export const AbilityPanel = (props: Props) => {
 	const tags: HeaderTag[] = [ ...(props.tags || []) ];
 	if (!props.hero && (props.ability.minLevel > 1)) {
 		tags.push(`Level ${props.ability.minLevel}+`);
+	}
+
+	if (props.layout === 'row') {
+		const distance = props.ability.distance.map(d => AbilityLogic.getDistance(d, props.ability, props.hero)).join(' or ');
+		const facts = [
+			FormatLogic.getAbilityType(props.ability.type),
+			distance,
+			props.ability.target !== distance ? props.ability.target : ''
+		].filter(f => !!f);
+		const warnings = getWarnings();
+
+		return (
+			<ErrorBoundary>
+				<div className='ability-panel row' data-usage={AbilityLogic.getUsageMonogram(props.ability, props.hero) || undefined} style={props.style}>
+					<div className='row-main'>
+						<div className='row-name'>{props.ability.name || 'Unnamed Ability'}</div>
+						<div className='row-facts'>
+							{
+								facts.map((f, n) => (
+									<Fragment key={n}>
+										{n > 0 ? ' · ' : null}
+										<Markdown useSpan={true} text={f} />
+									</Fragment>
+								))
+							}
+						</div>
+						{
+							warnings.length > 0 ?
+								<div className='ability-warnings-brief'>
+									<WarningFilled className='warning-icon' aria-hidden={true} />
+									{getWarningChips()}
+								</div>
+								: null
+						}
+					</div>
+					{getRibbon()}
+				</div>
+			</ErrorBoundary>
+		);
 	}
 
 	if (props.mode !== PanelMode.Full) {
@@ -334,18 +396,26 @@ export const AbilityPanel = (props: Props) => {
 						<div className='ability-order'>{props.ability.type.order}</div>
 						: null
 				}
-				<Space orientation='vertical' style={{ marginTop: '15px', width: '100%' }}>
-					{
-						getWarnings().map((warn, n) => (
-							<Alert
-								key={n}
-								type='warning'
-								showIcon={true}
-								title={<div><b>{warn.label}</b>: {warn.text}</div>}
-							/>
-						))
-					}
-				</Space>
+				{
+					props.warnings === 'brief' ?
+						<div className='ability-warnings-brief'>
+							{getWarnings().length > 0 ? <WarningFilled className='warning-icon' aria-hidden={true} /> : null}
+							{getWarningChips()}
+						</div>
+						:
+						<Space orientation='vertical' style={{ marginTop: '15px', width: '100%' }}>
+							{
+								getWarnings().map((warn, n) => (
+									<Alert
+										key={n}
+										type='warning'
+										showIcon={true}
+										title={<div><b>{warn.label}</b>: {warn.text}</div>}
+									/>
+								))
+							}
+						</Space>
+				}
 				{eyebrow}
 				<HeaderText
 					extra={

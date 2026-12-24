@@ -1,13 +1,43 @@
 .abilities-section {
 	padding: 5px;
 
+	.abilities-list {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+
+		.ability-row {
+			border: 1px solid var(--fs-border);
+			// The colour bar is the row's left edge: square corners there, so it's a plain bar, and no outline outside it
+			border-left: none;
+			border-radius: 0 5px 5px 0;
+			background: var(--fs-surface-raised);
+			box-shadow: var(--fs-shadow-raised);
+			padding: 8px 10px 8px 0;
+			font: inherit;
+			color: inherit;
+			text-align: left;
+			cursor: pointer;
+			overflow: hidden;
+
+			&:hover,
+			&:focus-visible {
+				border-color: var(--fs-accent);
+				background: var(--fs-accent-wash);
+			}
+
+			.ability-panel.row {
+				// The stripe runs the full height of the row
+				margin: -8px 0;
+				padding-top: 8px;
+				padding-bottom: 8px;
+			}
+		}
+	}
+
 	.abilities-grid {
 		display: grid;
 		gap: 10px;
-
-		&.compact {
-			display: block;
-		}
 
 		&.narrow {
 			grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
@@ -21,5 +51,59 @@
 		&.extra-wide {
 			grid-template-columns: repeat(auto-fill, minmax(600px, 1fr));
 		}
+	}
+}
+
+// Cards arriving and leaving: an ability that can now, or can no longer, be afforded, say. The cards around them slide to make room, which the panel does.
+// A card that's leaving stays where it is until it has gone, and then the others close up.
+:root[data-motion='full'] .abilities-section {
+	.abilities-grid > .arrived,
+	.abilities-list > .arrived {
+		animation: ability-arrived 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+	}
+
+	.abilities-grid > .leaving,
+	.abilities-list > .leaving {
+		animation: ability-left 170ms ease-in both;
+		pointer-events: none;
+	}
+}
+
+:root[data-motion='subtle'] .abilities-section {
+	.abilities-grid > .arrived,
+	.abilities-list > .arrived {
+		animation: ability-faded-in 250ms ease-out both;
+	}
+
+	.abilities-grid > .leaving,
+	.abilities-list > .leaving {
+		animation: ability-faded-out 170ms ease-in both;
+		pointer-events: none;
+	}
+}
+
+@keyframes ability-arrived {
+	from {
+		opacity: 0;
+		transform: translateY(14px) scale(0.97);
+	}
+}
+
+@keyframes ability-left {
+	to {
+		opacity: 0;
+		transform: scale(0.94);
+	}
+}
+
+@keyframes ability-faded-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes ability-faded-out {
+	to {
+		opacity: 0;
 	}
 }

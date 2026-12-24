@@ -1249,13 +1249,13 @@ export class FactoryLogic {
 			cookieConsent: false,
 			showDataSource: false,
 			show3DDice: true,
+			diceStyle: 'plastic',
+			signatureDisplay: 'gold edge',
+			motion: 'full',
 			// Hero
 			shownStandardAbilities: [],
 			xpPerLevel: 16,
 			// Hero: Modern Sheet
-			singlePage: false,
-			showSkillsInGroups: false,
-			compactView: false,
 			abilityWidth: PanelWidth.Medium,
 			// Hero: Classic Sheet
 			includePlayState: false,
