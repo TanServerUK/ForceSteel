@@ -66,6 +66,8 @@ interface Cell {
 	suffix?: ReactNode;
 	title?: string;
 	warning?: boolean;
+	// A colour of its own, for a line between the label and the value
+	accent?: string;
 	onClick?: () => void;
 }
 
@@ -778,6 +780,7 @@ export const HeroHeaderPanel = (props: Props) => {
 			value: HeroLogic.getCharacteristic(hero, ch),
 			suffix: resistance ? `+${resistance}` : undefined,
 			title: resistance ? `${ch}: +${resistance} to resist potencies` : ch,
+			accent: `var(--fs-char-${ch.toLowerCase()})`,
 			onClick: () => props.onSelectCharacteristic(ch)
 		};
 	});
@@ -843,8 +846,9 @@ export const HeroHeaderPanel = (props: Props) => {
 			</>
 		);
 
-		const className = [ 'header-cell', cell.warning ? 'warning' : '' ].filter(c => !!c).join(' ');
+		const className = [ 'header-cell', cell.warning ? 'warning' : '', cell.accent ? 'has-accent' : '' ].filter(c => !!c).join(' ');
 		const title = cell.title || cell.label;
+		const style = cell.accent ? { '--cell-accent': cell.accent } as CSSProperties : undefined;
 
 		// A cell sets its label by its own width, so the box that's measured can't be the one that's laid out by its content
 		return (
@@ -852,9 +856,9 @@ export const HeroHeaderPanel = (props: Props) => {
 				{getRaisedMark(seenNumbers.raised.indexOf(cell.key))}
 				{
 					cell.onClick ?
-						<button type='button' className={`${className} clickable`} title={title} onClick={cell.onClick}>{content}</button>
+						<button type='button' className={`${className} clickable`} style={style} title={title} onClick={cell.onClick}>{content}</button>
 						:
-						<div className={className} title={title}>{content}</div>
+						<div className={className} style={style} title={title}>{content}</div>
 				}
 			</div>
 		);
