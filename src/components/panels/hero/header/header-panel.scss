@@ -531,6 +531,19 @@
 				transform: translateY(1px);
 				box-shadow: none;
 			}
+
+			// A line in the characteristic's own colour between its name and its number (see --fs-char-*).
+			// The tile gives up as much padding as the line takes, so it's still as tall as the other groups
+			&.has-accent {
+				padding-top: 3px;
+				padding-bottom: 3px;
+
+				.cell-label {
+					margin: 0 12% 2px 12%;
+					padding-bottom: 2px;
+					border-bottom: 2px solid var(--cell-accent);
+				}
+			}
 		}
 	}
 
@@ -709,6 +722,11 @@
 		.header-group.characteristics .header-cell {
 			padding-top: 11px;
 			padding-bottom: 11px;
+
+			&.has-accent {
+				padding-top: 8px;
+				padding-bottom: 8px;
+			}
 		}
 	}
 
