@@ -1,15 +1,21 @@
 import { BufferGeometry, CanvasTexture, Color, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, LinearFilter, LinearMipmapLinearFilter, MathUtils, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, Object3D, OrthographicCamera, PCFShadowMap, PMREMGenerator, PlaneGeometry, Points, PointsMaterial, Quaternion, Raycaster, RepeatWrapping, RingGeometry, SRGBColorSpace, Scene, ShadowMaterial, Sprite, SpriteMaterial, Texture, Vector2, Vector3, WebGLRenderer } from 'three';
-import { DiceLogic, DiceSimulation, DieDefinition, DieTrack, TrayBounds } from '@/logic/dice-logic';
-import { ExitRun, ExitStage, LeavingDie, easeIn, easeOut, span, standSquare } from '@/components/panels/dice-stage/dice-exit-tools';
-import { GemCut, GemLight, GemMaterial, GemStone, cutGem } from '@/components/panels/dice-stage/dice-gem';
-import { DiceExit } from '@/components/panels/dice-stage/dice-exits';
+import { CRIT_GOLD, DiceFlourish, DiceLook, DiePattern, DieStyle, PLASTIC, getDieStyle, getFlourishStyle, getHighlightStyle, toColor } from '@/graphics/dice/dice-look';
+import { CoreLiquid, CoreMaterial } from '@/graphics/dice/dice-core';
+import { DiceEffects, MIN_SEEN, getBounceStrength } from '@/graphics/dice/dice-effects';
+import { DiceLogic, DiceSimulation, DieDefinition, DieFace, DieTrack, TrayBounds } from '@/logic/dice-logic';
+import { ExitRun, ExitStage, LeavingDie, easeIn, easeOut, span, standSquare } from '@/graphics/dice/dice-exit-tools';
+import { GemCut, GemLight, GemMaterial, cutGem } from '@/graphics/dice/dice-gem';
+import { GlitterLights, GlitterMaterial } from '@/graphics/dice/dice-glitter';
+import { Collections } from '@/utils/collections';
+import { DiceExit } from '@/graphics/dice/dice-exits';
+import { DiceSound } from '@/graphics/dice/dice-sound';
 import { DieResult } from '@/models/die-result';
 import { DieType } from '@/enums/die-type';
 import { Random } from '@/utils/random';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { startMelt } from '@/components/panels/dice-stage/dice-exit-melt';
-import { startPortal } from '@/components/panels/dice-stage/dice-exit-portal';
-import { startSmoke } from '@/components/panels/dice-stage/dice-exit-smoke';
+import { startMelt } from '@/graphics/dice/dice-exit-melt';
+import { startPortal } from '@/graphics/dice/dice-exit-portal';
+import { startSmoke } from '@/graphics/dice/dice-exit-smoke';
 
 // The three.js side of the dice stage.
 // This module (and three.js and cannon-es with it) is only loaded when dice are first rolled.
@@ -33,54 +39,6 @@ const PIXELS_PER_UNIT = 62;
 // from the table up to the top of a resting die
 const DIE_TOP_HEIGHT = 1.3;
 const WALL_MARGIN = 0.05;
-
-export interface DieStyle {
-	name: string;
-	face: string;
-	ink: string;
-	// Drawn around the edge of each face so the edges read clearly
-	rim: string;
-	// Light the die gives off, for a result worth marking: from the whole die, or only from its numbers and edges
-	glow?: { color: string, from: 'die' | 'ink' };
-	// What it's made of; moulded plastic if not given
-	surface?: DieSurface;
-	// Markings in the material itself, drawn under the numbers: flecks or veins, in these colours
-	pattern?: { type: 'flecks' | 'veins', colors: string[] };
-	// The stone it's cut from, if it's a gemstone: a clear one that's looked into, not a surface that's looked at
-	gem?: GemStone;
-}
-
-export interface DieSurface {
-	roughness: number;
-	metalness: number;
-	clearcoat: number;
-	clearcoatRoughness: number;
-	// The numbers and edges can be of something else: paint on metal, or gold leaf on anything
-	inkRoughness?: number;
-	inkMetalness?: number;
-	// How strongly it reflects the room around it; it doesn't if this isn't given
-	reflection?: number;
-	// A die that's partly seen through draws its faces from their own opacity in the style's colours
-	seeThrough?: boolean;
-}
-
-const PLASTIC: DieSurface = { roughness: 0.45, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.3 };
-const METAL: DieSurface = { roughness: 0.3, metalness: 1, clearcoat: 0, clearcoatRoughness: 0, inkRoughness: 0.6, inkMetalness: 0, reflection: 1.25 };
-const STONE: DieSurface = { roughness: 0.9, metalness: 0, clearcoat: 0.05, clearcoatRoughness: 0.8 };
-const GEM: DieSurface = { roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, inkRoughness: 0.5, inkMetalness: 0, seeThrough: true };
-const GLASS: DieSurface = { roughness: 0.05, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.05, reflection: 0.22, seeThrough: true };
-
-// What the dice look like they're made of
-export type DiceLook = 'plastic' | 'metal' | 'stone' | 'gem' | 'glass';
-
-// How the dice mark a result when they come to rest: 'high' is a top result, 'crit' a critical hit
-export type DiceFlourish = 'high' | 'crit';
-
-const toColor = (style: string) => {
-	// A colour that's partly see-through is drawn here without that
-	const parts = /^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(style);
-	return new Color(parts ? `rgb(${parts[1]}, ${parts[2]}, ${parts[3]})` : style);
-};
 
 const UP = new Vector3(0, 1, 0);
 const randomVector = () => new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5);
@@ -126,35 +84,12 @@ const getShards = (geometry: BufferGeometry): Shard[] => {
 	});
 };
 
-const CRIT_GOLD = '#ffc53d';
+// What a flake of glitter is like, whatever it's set in
+const FLAKE = { roughness: 0.25, metalness: 0.9 };
 
 // The colours of the page the dice lie on, which a gemstone shows through itself
 const PAGE = 'rgb(250, 250, 251)';
 const PAGE_ON_DARK = 'rgb(30, 32, 36)';
-
-const DARK_DIE: DieStyle = { name: 'dark', face: '#1c1c1e', ink: '#f4f4f4', rim: 'rgba(255, 255, 255, 0.1)' };
-const LIGHT_DIE: DieStyle = { name: 'light', face: '#e4e4e4', ink: '#141414', rim: 'rgba(0, 0, 0, 0.15)' };
-
-// For each look other than plastic: the die, and the one that goes with it in a pair so that the two can be told apart.
-// A name that starts 'light' is a die with a pale face and dark numbers
-const LOOKS: Record<Exclude<DiceLook, 'plastic'>, [ DieStyle, DieStyle ]> = {
-	metal: [
-		{ name: 'dark-steel', face: '#4a4e55', ink: '#ffffff', rim: 'rgba(255, 255, 255, 0.25)', surface: METAL },
-		{ name: 'light-silver', face: '#e6e8ec', ink: '#101114', rim: 'rgba(0, 0, 0, 0.3)', surface: METAL }
-	],
-	stone: [
-		{ name: 'dark-granite', face: '#3f4246', ink: '#f6f4ee', rim: 'rgba(255, 255, 255, 0.14)', surface: STONE, pattern: { type: 'flecks', colors: [ '#5b5f65', '#2a2c2f', '#777b80', '#8a7f72' ] } },
-		{ name: 'light-marble', face: '#ece8df', ink: '#1d1c1a', rim: 'rgba(0, 0, 0, 0.16)', surface: STONE, pattern: { type: 'veins', colors: [ 'rgba(120, 118, 112, 0.55)', 'rgba(160, 150, 135, 0.4)' ] } }
-	],
-	gem: [
-		{ name: 'dark-ruby', face: '#c4123c', ink: '#ffffff', rim: 'transparent', surface: GEM, gem: { across: [ 0.9, 0.06, 0.1 ], along: [ 0.9, 0.03, 0.2 ] } },
-		{ name: 'dark-sapphire', face: '#1844d0', ink: '#ffffff', rim: 'transparent', surface: GEM, gem: { across: [ 0.05, 0.42, 0.9 ], along: [ 0.19, 0.12, 0.9 ] } }
-	],
-	glass: [
-		{ name: 'dark-smoke', face: 'rgba(38, 46, 60, 0.72)', ink: '#ffffff', rim: 'rgba(255, 255, 255, 0.8)', surface: GLASS },
-		{ name: 'light-clear', face: 'rgba(196, 222, 246, 0.5)', ink: '#06101c', rim: 'rgba(255, 255, 255, 0.95)', surface: GLASS }
-	]
-};
 
 // Flecks and veins are in the same places each time a material is drawn, so a die doesn't change when its style does (when it's picked out, say)
 const seeded = (seed: number) => {
@@ -167,22 +102,106 @@ const seeded = (seed: number) => {
 	};
 };
 
-const drawPattern = (ctx: CanvasRenderingContext2D, width: number, height: number, pattern: { type: 'flecks' | 'veins', colors: string[] }) => {
+// Flakes of glitter, lying every way: `getPaint` gives what each is drawn in, from three numbers between 0 and 1 that are its own.
+// They're in the same places however they're painted, so that pictures of their colours, their tilts and what they're made of all line up
+const drawFlakes = (ctx: CanvasRenderingContext2D, width: number, height: number, getPaint: (own: [ number, number, number ]) => string) => {
 	const rand = seeded(1977);
-	if (pattern.type === 'flecks') {
-		const count = Math.round((width * height) / 380);
+	const count = Math.round((width * height) / 115);
+	for (let n = 0; n < count; ++n) {
+		const x = rand() * width;
+		const y = rand() * height;
+		const size = 4.5 + (rand() * 4.5);
+		const turn = rand() * Math.PI;
+		ctx.fillStyle = getPaint([ rand(), rand(), rand() ]);
+		ctx.beginPath();
+		for (let corner = 0; corner < 6; ++corner) {
+			const angle = turn + ((corner * Math.PI) / 3);
+			ctx.lineTo(x + (Math.cos(angle) * size), y + (Math.sin(angle) * size));
+		}
+		ctx.fill();
+	}
+};
+
+// The nap of a cloth: soft patches where the pile has been brushed one way or another, and the fine grain of the pile itself.
+// `getPatch` gives what a patch is drawn in at an opacity, and `getFibre` what a fibre is, each from three numbers between 0 and 1 that are its own.
+// They're in the same places however they're painted, so that pictures of their colours and of the way they lean line up
+const drawNap = (ctx: CanvasRenderingContext2D, width: number, height: number, getPatch: (own: [ number, number, number ], opacity: number) => string, getFibre: (own: [ number, number, number ]) => string) => {
+	const rand = seeded(1977);
+	const patches = Math.round((width * height) / 3200);
+	for (let n = 0; n < patches; ++n) {
+		const own: [ number, number, number ] = [ rand(), rand(), rand() ];
+		const x = rand() * width;
+		const y = rand() * height;
+		const size = CELL_SIZE * (0.14 + (rand() * 0.3));
+		const patch = ctx.createRadialGradient(0, 0, 0, 0, 0, size);
+		patch.addColorStop(0, getPatch(own, 1));
+		patch.addColorStop(0.5, getPatch(own, 0.6));
+		patch.addColorStop(1, getPatch(own, 0));
+		// (They're longer than they're wide, as if a hand had been drawn across the cloth)
+		ctx.save();
+		ctx.translate(x, y);
+		ctx.rotate(rand() * Math.PI);
+		ctx.scale(1, 0.3 + (rand() * 0.4));
+		ctx.fillStyle = patch;
+		ctx.fillRect(-size, -size, size * 2, size * 2);
+		ctx.restore();
+	}
+
+	const fibres = Math.round((width * height) / 14);
+	for (let n = 0; n < fibres; ++n) {
+		ctx.fillStyle = getFibre([ rand(), rand(), rand() ]);
+		ctx.globalAlpha = 0.15 + (rand() * 0.3);
+		ctx.fillRect(rand() * width, rand() * height, 1 + rand(), 1 + rand());
+	}
+	ctx.globalAlpha = 1;
+};
+
+// How thick a film is over a die, as shades of grey: long swirls, like oil on water
+const drawSwirls = (width: number, height: number) => {
+	const canvas = document.createElement('canvas');
+	// (It's smooth, so it needn't be drawn big)
+	canvas.width = width / 4;
+	canvas.height = height / 4;
+	const ctx = canvas.getContext('2d')!;
+	const image = ctx.createImageData(canvas.width, canvas.height);
+	for (let y = 0; y < canvas.height; ++y) {
+		for (let x = 0; x < canvas.width; ++x) {
+			const u = x * (4 / CELL_SIZE);
+			const v = y * (4 / CELL_SIZE);
+			const a = u + (0.35 * Math.sin((v * 4.1) + 1.3)) + (0.16 * Math.sin((u * 7.3) + (v * 5.2)));
+			const b = v + (0.35 * Math.sin((u * 3.7) + 0.4)) + (0.16 * Math.sin((v * 8.1) - (u * 4.4)));
+			const level = 0.5 + (0.3 * Math.sin((a * 4.6) + (b * 2.2))) + (0.2 * Math.sin((b * 6.4) - (a * 3.1) + 2));
+			image.data.set([ level * 255, level * 255, level * 255, 255 ], ((y * canvas.width) + x) * 4);
+		}
+	}
+	ctx.putImageData(image, 0, 0);
+	return canvas;
+};
+
+const drawPattern = (ctx: CanvasRenderingContext2D, width: number, height: number, pattern: DiePattern) => {
+	if (pattern.type === 'flakes') {
+		drawFlakes(ctx, width, height, ([ color ]) => pattern.colors[Math.floor(color * pattern.colors.length)]);
+		return;
+	}
+
+	const rand = seeded(1977);
+	if (pattern.type === 'nap') {
+		const solid = (color: string, opacity: number) => toColor(color).getStyle().replace('rgb(', 'rgba(').replace(')', `, ${opacity})`);
+		drawNap(ctx, width, height, ([ which ], opacity) => solid(pattern.colors[Math.floor(which * pattern.colors.length)], opacity * 0.7), ([ which ]) => pattern.colors[Math.floor(which * pattern.colors.length)]);
+	} else if (pattern.type === 'flecks') {
+		const count = Math.round((width * height) / 300);
 		for (let n = 0; n < count; ++n) {
 			ctx.fillStyle = pattern.colors[Math.floor(rand() * pattern.colors.length)];
 			ctx.globalAlpha = 0.35 + (rand() * 0.5);
 			ctx.beginPath();
-			ctx.ellipse(rand() * width, rand() * height, 1 + (rand() * 3.5), 1 + (rand() * 2.5), rand() * Math.PI, 0, Math.PI * 2);
+			ctx.ellipse(rand() * width, rand() * height, 1.5 + (rand() * 5), 1.5 + (rand() * 3.5), rand() * Math.PI, 0, Math.PI * 2);
 			ctx.fill();
 		}
 	} else {
-		const count = Math.round((width + height) / 60);
+		const count = Math.round((width + height) / 24);
 		for (let n = 0; n < count; ++n) {
 			ctx.strokeStyle = pattern.colors[Math.floor(rand() * pattern.colors.length)];
-			ctx.lineWidth = 1 + (rand() * 3);
+			ctx.lineWidth = 2 + (9 * (rand() ** 2));
 			ctx.globalAlpha = 0.5 + (rand() * 0.5);
 			let x = rand() * width;
 			let y = rand() * height;
@@ -200,9 +219,6 @@ const drawPattern = (ctx: CanvasRenderingContext2D, width: number, height: numbe
 	}
 	ctx.globalAlpha = 1;
 };
-// The dice lie on the page itself. On a dark page a near-black die (and its shadow) would be lost,
-// so there the dark die is a mid slate with its edges picked out: still clearly the darker of a pair
-const DARK_DIE_ON_DARK: DieStyle = { name: 'dark-on-dark', face: '#4a5568', ink: '#ffffff', rim: 'rgba(255, 255, 255, 0.45)' };
 
 interface ActiveDie {
 	track: DieTrack;
@@ -212,29 +228,16 @@ interface ActiveDie {
 	plain: DieStyle;
 	// The light it lets through onto the table, if it's a gemstone
 	light?: GemLight;
+	// The liquid in the middle of it, if it has any; and the materials it's drawn with, which are its own (as its liquid is), by the names of their styles
+	liquid?: CoreLiquid;
+	own?: Map<string, CoreMaterial>;
 }
 
-// A die's style while it marks a result. A critical hit turns its numbers and edges gold, and they stay lit; a top result is a flash of light from the whole die
-const getFlourishStyle = (style: DieStyle, kind: DiceFlourish): DieStyle => {
-	if (kind === 'high') {
-		return { ...style, name: `${style.name}-high`, glow: { color: '#ffffff', from: 'die' } };
-	}
+// How long the liquid in the dice can go on moving after they've come to rest, in seconds
+const CALM_TIME = 8;
 
-	// On a dark die the numbers and edges are gold leaf: metal that reflects the room, whatever the die itself is made of
-	const lightFace = style.name.startsWith('light');
-	const surface = style.surface || PLASTIC;
-	return {
-		...style,
-		name: `${style.name}-crit`,
-		ink: lightFace ? '#8a5a00' : CRIT_GOLD,
-		rim: lightFace ? 'rgba(138, 90, 0, 0.8)' : 'rgba(255, 197, 61, 0.85)',
-		glow: { color: lightFace ? '#c98a00' : CRIT_GOLD, from: 'ink' },
-		// On a pale die, shining gold would be lost against the face: there it's a deep gold paint
-		surface: lightFace ? { ...surface, inkMetalness: 0, inkRoughness: 0.5 } : { ...surface, inkMetalness: 1, inkRoughness: 0.28, reflection: Math.max(surface.reflection || 0, 1) }
-	};
-};
-
-const drawAtlas = (definition: DieDefinition, style: DieStyle) => {
+// `drawUnder` draws on the faces before the numbers and edges are, in place of the style's own pattern
+const drawAtlas = (definition: DieDefinition, style: DieStyle, drawUnder?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void) => {
 	const { cols, rows } = definition.atlas;
 
 	const canvas = document.createElement('canvas');
@@ -248,7 +251,9 @@ const drawAtlas = (definition: DieDefinition, style: DieStyle) => {
 
 	ctx.fillStyle = style.face;
 	ctx.fillRect(0, 0, canvas.width, canvas.height);
-	if (style.pattern) {
+	if (drawUnder) {
+		drawUnder(ctx, canvas.width, canvas.height);
+	} else if (style.pattern) {
 		drawPattern(ctx, canvas.width, canvas.height, style.pattern);
 	}
 
@@ -287,6 +292,11 @@ const drawAtlas = (definition: DieDefinition, style: DieStyle) => {
 		if (underline) {
 			baseline -= fontSize * 0.06;
 		}
+		if (style.halo) {
+			ctx.lineWidth = CELL_SIZE * 0.07;
+			ctx.strokeStyle = style.halo;
+			ctx.strokeText(text, x, baseline);
+		}
 		ctx.fillText(text, x, baseline);
 
 		if (underline) {
@@ -297,6 +307,9 @@ const drawAtlas = (definition: DieDefinition, style: DieStyle) => {
 
 	return canvas;
 };
+
+// How much of the table a picture of a die shows, to each side of the die's middle: just enough for the die
+const PICTURE_REACH = 0.84;
 
 export interface ThrowArea {
 	left: number;
@@ -314,6 +327,14 @@ export interface ThrowOptions {
 	from?: { x: number, y: number };
 	// What the dice look like they're made of; plastic if not given
 	look?: DiceLook;
+	// The colour of the dice, as hex
+	color: string;
+	// The colour of the markings in what they're made of, if it has them; shades of the dice's own colour if not given
+	markings?: string | null;
+	// Whether they raise dust or sparks where they bounce, and leave streaks behind them
+	effects?: boolean;
+	// Whether they can be heard
+	sound?: boolean;
 }
 
 export class DiceScene {
@@ -343,6 +364,12 @@ export class DiceScene {
 	private thrownFrom = false;
 	private startTime = 0;
 	private frameID = 0;
+	// The liquid in dice that have it goes on moving for a while after they've come to rest
+	private calmFrameID = 0;
+	// What glitter sparkles in, and when it was last drawn sparkling
+	private readonly glitter = new GlitterLights();
+	private lastSparkle = 0;
+	private lastFrame = 0;
 	private settled = false;
 	private readonly accent: string;
 	// Where the pointer is (in client coordinates), and the die it's over
@@ -364,7 +391,13 @@ export class DiceScene {
 	private shadow = 0.32;
 	// What the dice on the table look like they're made of
 	private look: DiceLook = 'plastic';
+	private colors = '';
 	private spentLights: GemLight[] = [];
+	// What the dice kick up as they're thrown, and what's heard of them; and whether this throw has either
+	private readonly effects: DiceEffects;
+	private readonly sound = new DiceSound();
+	private hasEffects = false;
+	private hasSound = false;
 	// Whether the page they were thrown onto is dark
 	private onDark = false;
 
@@ -372,6 +405,8 @@ export class DiceScene {
 	onSettled: ((values: number[]) => void) | null = null;
 	// If set, the user can click a die to reroll it; called when they do, just before the die is thrown
 	onReroll: (() => void) | null = null;
+	// Called as a die lands on the table hard enough for it to be seen, if the throw has effects, with where that is (in client coordinates) and how hard it lands (from 0 to 1)
+	onLand: ((x: number, y: number, strength: number) => void) | null = null;
 
 	// Throws if WebGL is not available
 	constructor(container: HTMLElement) {
@@ -406,6 +441,8 @@ export class DiceScene {
 		this.floor.receiveShadow = true;
 		this.scene.add(this.floor);
 
+		this.effects = new DiceEffects(this.scene, PIXELS_PER_UNIT * this.renderer.getPixelRatio());
+
 		this.resizeObserver = new ResizeObserver(() => this.resize());
 		this.resizeObserver.observe(container);
 		this.resize();
@@ -420,15 +457,23 @@ export class DiceScene {
 
 	// Throws the dice; `onSettled` is called once they have all come to rest.
 	// If `animate` is false they are shown at rest straight away (and so are rerolls).
-	roll = (dice: DieResult[], animate: boolean, options: ThrowOptions = {}) => {
+	roll = (dice: DieResult[], animate: boolean, options: ThrowOptions) => {
 		cancelAnimationFrame(this.frameID);
+		this.endCalm();
 		this.endLeave();
 		this.endFlourish();
 		this.removeDice();
+		const colors = `${options.color} ${options.markings || ''}`;
+		if (colors !== this.colors) {
+			// What was drawn for dice of another colour isn't likely to be wanted again
+			this.disposeMaterials();
+			this.colors = colors;
+		}
 		if (this.hovered !== -1) {
 			document.body.style.cursor = '';
 		}
 		this.hovered = -1;
+		this.stopEffects();
 		// If the throw can't be worked out, there are no dice
 		this.simulation = null;
 		this.settled = false;
@@ -447,13 +492,13 @@ export class DiceScene {
 		const look = options.look || 'plastic';
 		this.look = look;
 		// A die that's seen through lets light through too
-		this.shadow = (look === 'glass') ? 0.2 : (look === 'gem') ? 0.27 : 0.32;
+		this.shadow = (look === 'glass') ? 0.2 : (look === 'gem') ? 0.27 : (look === 'liquid') ? 0.25 : 0.32;
 		this.floor.material.opacity = this.shadow;
-		this.dice = simulation.tracks.map((track, n) => {
-			// In a pair, the second die is light so the two can be told apart
-			const second = (simulation.tracks.length === 2) && (n === 1);
-			const style = (look === 'plastic') ? (second ? LIGHT_DIE : onDark ? DARK_DIE_ON_DARK : DARK_DIE) : LOOKS[look][second ? 1 : 0];
-			const mesh = new Mesh(this.getGeometry(track.definition, style), this.getMaterial(track.definition, style));
+		const style = getDieStyle(look, options.color, onDark, options.markings);
+		this.dice = simulation.tracks.map(track => {
+			const liquid = style.core ? new CoreLiquid() : undefined;
+			const own = liquid ? new Map<string, CoreMaterial>() : undefined;
+			const mesh = new Mesh(this.getGeometry(track.definition, style), this.getDieMaterial({ track: track, liquid: liquid, own: own }, style));
 			mesh.castShadow = true;
 			this.scene.add(mesh);
 
@@ -467,7 +512,9 @@ export class DiceScene {
 				mesh: mesh,
 				style: style,
 				plain: style,
-				light: light
+				light: light,
+				liquid: liquid,
+				own: own
 			};
 		});
 
@@ -476,7 +523,58 @@ export class DiceScene {
 		}
 
 		this.animate = animate;
+		this.hasEffects = !!options.effects;
+		this.hasSound = !!options.sound;
 		this.play();
+	};
+
+	// A picture of one die at rest, of a material and colour, as a data URL: it's `size` pixels wide and high on the page.
+	// It's for a scene that's kept for pictures, and never has dice thrown in it
+	picture = (look: DiceLook, color: string, markings: string | null, onDark: boolean, size: number) => {
+		this.onDark = onDark;
+		this.look = look;
+
+		const definition = DiceLogic.getDefinition(DieType.D10);
+		const style = getDieStyle(look, color, onDark, markings);
+
+		// It lies with its highest number facing the viewer, the right way up
+		const face = Collections.max(definition.faces, f => f.value) as DieFace;
+		const quaternion = new Quaternion().setFromUnitVectors(face.normal, UP);
+		const top = face.up.clone().applyQuaternion(quaternion);
+		quaternion.premultiply(new Quaternion().setFromAxisAngle(UP, Math.PI - Math.atan2(top.x, top.z)));
+
+		this.renderer.setSize(size, size, false);
+		this.setView(PICTURE_REACH, PICTURE_REACH, new Vector3(0, definition.inradius, 0));
+		// The die is all that's in the picture: at this size its shadow, and the light a gemstone lets through, would only muddle its shape
+		this.floor.visible = false;
+
+		let material = this.getMaterial(definition, style);
+		let own: CoreMaterial | null = null;
+		if (material instanceof CoreMaterial) {
+			// Its liquid is still, and the same in every picture
+			const liquid = new CoreLiquid();
+			liquid.flow.value = 12;
+			liquid.rest(quaternion);
+			own = material.clone();
+			own.setLiquid(liquid);
+			material = own;
+		}
+
+		const mesh = new Mesh(this.getGeometry(definition, style), material);
+		mesh.position.set(0, definition.inradius, 0);
+		mesh.quaternion.copy(quaternion);
+		this.scene.add(mesh);
+
+		try {
+			// What's drawn is only there to be read until the browser next draws the page
+			this.renderer.render(this.scene, this.camera);
+			return this.renderer.domElement.toDataURL('image/png');
+		} finally {
+			this.scene.remove(mesh);
+			own?.dispose();
+			// The next picture is of another material, or another colour
+			this.disposeMaterials();
+		}
 	};
 
 	// Makes what a flourish needs ahead of time: its textures are drawn and sent to the graphics card, and its shader is built.
@@ -493,7 +591,7 @@ export class DiceScene {
 				this.warmed.add(key);
 
 				const material = this.getMaterial(die.track.definition, style);
-				[ material.map, material.emissiveMap, material.roughnessMap, material.metalnessMap ].forEach(texture => {
+				[ material.map, material.emissiveMap, material.roughnessMap, material.metalnessMap, material.normalMap, material.iridescenceMap, material.iridescenceThicknessMap, material.sheenColorMap ].forEach(texture => {
 					if (texture) {
 						this.renderer.initTexture(texture);
 					}
@@ -544,7 +642,9 @@ export class DiceScene {
 	// Takes the dice away
 	clear = () => {
 		cancelAnimationFrame(this.frameID);
+		this.endCalm();
 		this.frameID = 0;
+		this.stopEffects();
 		this.endLeave();
 		this.endFlourish();
 		this.removeDice();
@@ -603,6 +703,7 @@ export class DiceScene {
 
 		// They're no longer the dice on the table
 		cancelAnimationFrame(this.frameID);
+		this.endCalm();
 		this.frameID = 0;
 		this.dice = [];
 		this.endFlourish();
@@ -708,6 +809,10 @@ export class DiceScene {
 			}
 
 			die.material.side = DoubleSide;
+			// The liquid is in the middle of a whole die, and there's none in a piece of one
+			if (die.material instanceof CoreMaterial) {
+				die.material.setShown(0);
+			}
 			// A gem only casts a shadow from its far side while it's whole; a piece of one is a sheet, and has to cast from both
 			die.material.shadowSide = DoubleSide;
 			broken = true;
@@ -964,7 +1069,7 @@ export class DiceScene {
 		this.flourishing = kind;
 		this.dice.forEach(die => {
 			die.style = getFlourishStyle(die.plain, kind);
-			die.mesh.material = this.getMaterial(die.track.definition, die.style);
+			die.mesh.material = this.getDieMaterial(die, die.style);
 		});
 
 		const crit = kind === 'crit';
@@ -1035,6 +1140,7 @@ export class DiceScene {
 		if (this.simulation && !this.settled) {
 			// Not a time worked out from how long the throw lasts: sums like that can come out a hair short, and the dice would be in the air for one frame more
 			this.startTime = -Infinity;
+			this.stopEffects();
 		}
 	};
 
@@ -1045,8 +1151,12 @@ export class DiceScene {
 
 	dispose = () => {
 		cancelAnimationFrame(this.frameID);
+		this.endCalm();
 		this.onSettled = null;
 		this.onReroll = null;
+		this.onLand = null;
+		this.effects.dispose();
+		this.sound.dispose();
 		this.endLeave();
 		this.endFlourish();
 		this.ringGeometry?.dispose();
@@ -1063,12 +1173,7 @@ export class DiceScene {
 		this.geometries.forEach(g => g.dispose());
 		this.cuts.forEach(cut => cut.geometry.dispose());
 		this.environment?.dispose();
-		this.materials.forEach(m => {
-			m.map?.dispose();
-			m.emissiveMap?.dispose();
-			m.roughnessMap?.dispose();
-			m.dispose();
-		});
+		this.disposeMaterials();
 		this.floor.geometry.dispose();
 		this.floor.material.dispose();
 
@@ -1085,11 +1190,19 @@ export class DiceScene {
 		}
 
 		cancelAnimationFrame(this.frameID);
+		this.endCalm();
 		this.settled = false;
 
 		const now = performance.now();
 		// Dice that aren't shown being thrown are at rest from the first frame
 		this.startTime = this.animate ? now : -Infinity;
+		this.stopEffects();
+		if (this.animate && this.hasEffects) {
+			this.effects.start(simulation, this.dice.map(die => die.plain), this.look, this.onDark);
+		}
+		if (this.animate && this.hasSound) {
+			this.sound.play(simulation.bounces, this.look, bounce => new Vector3(bounce.x, bounce.y, bounce.z).project(this.camera).x);
+		}
 		this.frame(now);
 	};
 
@@ -1100,12 +1213,28 @@ export class DiceScene {
 		}
 
 		const time = (now - this.startTime) / 1000;
+		const dt = (now - this.lastFrame) / 1000;
+		this.lastFrame = now;
 		this.dice.forEach(die => {
 			const pose = DiceLogic.getPose(simulation, die.track, time);
 			die.mesh.position.copy(pose.position);
 			die.mesh.quaternion.copy(pose.quaternion);
+			// Liquid in a die that isn't shown being thrown is as still as the die is
+			if (this.animate) {
+				die.liquid?.update(pose.quaternion, dt);
+			} else {
+				die.liquid?.rest(pose.quaternion);
+			}
 			// Thrown from a point, the dice grow out of it as they leave
 			die.mesh.scale.setScalar(this.thrownFrom && this.animate ? Math.min(1, 0.25 + (Math.max(time, 0) * 5)) : 1);
+		});
+
+		this.effects.update(time).forEach(bounce => {
+			if ((bounce.against === 'table') && (getBounceStrength(bounce) >= MIN_SEEN)) {
+				const rect = this.renderer.domElement.getBoundingClientRect();
+				const view = new Vector3(bounce.x, bounce.y, bounce.z).project(this.camera);
+				this.onLand?.(rect.left + (((view.x + 1) / 2) * rect.width), rect.top + (((1 - view.y) / 2) * rect.height), getBounceStrength(bounce));
+			}
 		});
 
 		this.render();
@@ -1119,7 +1248,39 @@ export class DiceScene {
 
 			// The pointer may already be over a die
 			this.updateHover();
+
+			if (this.animate && (this.sparkles() || this.dice.some(die => die.liquid))) {
+				const until = now + (CALM_TIME * 1000);
+				this.calmFrameID = requestAnimationFrame(at => this.calm(at, until));
+			}
 		}
+	};
+
+	// Whether the dice on the table have glitter in them, which sparkles for as long as they lie there
+	private sparkles = () => this.dice.some(die => die.style.pattern?.type === 'flakes');
+
+	// The dice are at rest, but the liquid in them isn't yet: it's drawn until it is. Glitter is drawn for as long as the dice are there
+	private calm = (now: number, until: number) => {
+		const dt = (now - this.lastFrame) / 1000;
+		this.lastFrame = now;
+		const moving = this.dice.map(die => !!die.liquid?.update(die.mesh.quaternion, dt)).some(m => m) && (now < until);
+		const sparkling = this.sparkles();
+		// Sparkles needn't be drawn as often as things that move are; nor at all while the dice are being drawn for something else
+		if (moving || (sparkling && (this.flourishFrameID === 0) && ((now - this.lastSparkle) > 30))) {
+			this.lastSparkle = now;
+			this.render();
+		}
+		this.calmFrameID = (moving || sparkling) ? requestAnimationFrame(at => this.calm(at, until)) : 0;
+	};
+
+	private endCalm = () => {
+		cancelAnimationFrame(this.calmFrameID);
+		this.calmFrameID = 0;
+	};
+
+	private stopEffects = () => {
+		this.effects.clear();
+		this.sound.stop();
 	};
 
 	private setGlow = (level: number) => {
@@ -1141,6 +1302,7 @@ export class DiceScene {
 	private removeDice = () => {
 		this.dice.forEach(die => {
 			this.scene.remove(die.mesh);
+			die.own?.forEach(material => material.dispose());
 			if (die.light) {
 				this.scene.remove(die.light);
 				this.spentLights.push(die.light);
@@ -1175,8 +1337,8 @@ export class DiceScene {
 			this.glowLevel = 0;
 			this.dice.forEach((die, n) => {
 				die.style = die.plain;
-				const style = (n === this.hovered) ? this.getHighlightStyle(die.style) : die.style;
-				die.mesh.material = this.getMaterial(die.track.definition, style);
+				const style = (n === this.hovered) ? getHighlightStyle(die.style, this.accent) : die.style;
+				die.mesh.material = this.getDieMaterial(die, style);
 				die.mesh.scale.setScalar(1);
 			});
 		}
@@ -1199,12 +1361,6 @@ export class DiceScene {
 		return hit ? this.dice.findIndex(d => d.mesh === hit.object) : -1;
 	};
 
-	// A die's style when its edges are picked out in the accent colour. On a gemstone it's a paler tint of that colour, which stands out against a stone of any colour (a blue one too)
-	private getHighlightStyle = (style: DieStyle): DieStyle => {
-		const rim = style.gem ? toColor(this.accent).lerp(new Color('#ffffff'), 0.4).getStyle() : this.accent;
-		return { ...style, name: `${style.name}-highlight`, rim: rim };
-	};
-
 	// A die that can be clicked to reroll it has its edges picked out in the accent colour
 	private setHovered = (index: number) => {
 		if (index === this.hovered) {
@@ -1214,8 +1370,8 @@ export class DiceScene {
 		const set = (n: number, highlight: boolean) => {
 			const die = this.dice[n];
 			if (die) {
-				const style = highlight ? this.getHighlightStyle(die.style) : die.style;
-				const material = this.getMaterial(die.track.definition, style);
+				const style = highlight ? getHighlightStyle(die.style, this.accent) : die.style;
+				const material = this.getDieMaterial(die, style);
 				this.setGlowOf(material, style, style.glow ? this.glowLevel : 0);
 				die.mesh.material = material;
 			}
@@ -1262,6 +1418,8 @@ export class DiceScene {
 	};
 
 	private render = () => {
+		// (The time is kept small, so that none of it is lost in the sums)
+		this.glitter.update((performance.now() / 1000) % 3600);
 		this.renderer.render(this.scene, this.camera);
 
 		// Lights from gemstones that have gone are only thrown away once the next dice have been drawn.
@@ -1289,8 +1447,11 @@ export class DiceScene {
 		const width = this.container.clientWidth || 460;
 		const height = this.container.clientHeight || 200;
 
-		const halfWidth = width / (2 * PIXELS_PER_UNIT);
-		const halfHeight = height / (2 * PIXELS_PER_UNIT);
+		this.setView(width / (2 * PIXELS_PER_UNIT), height / (2 * PIXELS_PER_UNIT), LOOK_AT);
+	};
+
+	// Shows this much of the table to each side of a point, and above and below it
+	private setView = (halfWidth: number, halfHeight: number, lookAt: Vector3) => {
 		this.camera.left = -halfWidth;
 		this.camera.right = halfWidth;
 		this.camera.top = halfHeight;
@@ -1306,10 +1467,10 @@ export class DiceScene {
 		this.sun.shadow.camera.bottom = -reach;
 		this.sun.shadow.camera.updateProjectionMatrix();
 
-		this.camera.position.copy(LOOK_AT).addScaledVector(CAMERA_DIRECTION, CAMERA_DISTANCE);
+		this.camera.position.copy(lookAt).addScaledVector(CAMERA_DIRECTION, CAMERA_DISTANCE);
 		// The far side of the table is at the top of the view (which still holds when looking straight down)
 		this.camera.up.set(0, 0, -1);
-		this.camera.lookAt(LOOK_AT);
+		this.camera.lookAt(lookAt);
 		this.camera.updateProjectionMatrix();
 		this.camera.updateMatrixWorld();
 	};
@@ -1394,6 +1555,40 @@ export class DiceScene {
 	// A gemstone shows the page it lies on through itself, so it has one material for a light page and another for a dark one
 	private getMaterialKey = (definition: DieDefinition, style: DieStyle) => `${definition.type}-${style.name}${(style.gem && this.onDark) ? '-on-dark' : ''}`;
 
+	private disposeMaterials = () => {
+		this.materials.forEach(m => {
+			m.map?.dispose();
+			m.emissiveMap?.dispose();
+			m.roughnessMap?.dispose();
+			m.normalMap?.dispose();
+			m.iridescenceMap?.dispose();
+			m.iridescenceThicknessMap?.dispose();
+			m.sheenColorMap?.dispose();
+			m.dispose();
+		});
+		this.materials.clear();
+		this.warmed.clear();
+	};
+
+	// What a die is drawn with, in a style. A die with liquid in it has a material of its own, as no two dice's liquid moves the same way;
+	// they're copies of the one such dice share, and share everything with it but that
+	private getDieMaterial = (die: Pick<ActiveDie, 'track' | 'liquid' | 'own'>, style: DieStyle) => {
+		const shared = this.getMaterial(die.track.definition, style);
+		if (!(shared instanceof CoreMaterial) || !die.liquid || !die.own) {
+			return shared;
+		}
+
+		const key = this.getMaterialKey(die.track.definition, style);
+		let material = die.own.get(key);
+		if (!material) {
+			material = shared.clone();
+			material.setLiquid(die.liquid);
+			die.own.set(key, material);
+		}
+
+		return material;
+	};
+
 	private getMaterial = (definition: DieDefinition, style: DieStyle) => {
 		const key = this.getMaterialKey(definition, style);
 		let material = this.materials.get(key);
@@ -1407,7 +1602,7 @@ export class DiceScene {
 			material = style.gem ?
 				new GemMaterial(this.getCut(definition), style.gem, new Color(this.onDark ? PAGE_ON_DARK : PAGE), this.getSunDirection(), this.renderer.getPixelRatio() < 1.5)
 				:
-				new MeshPhysicalMaterial();
+				style.core ? new CoreMaterial(style.core, definition.inradius, this.getSunDirection()) : (style.pattern?.type === 'flakes') ? new GlitterMaterial(this.glitter) : new MeshPhysicalMaterial();
 			material.setValues({
 				map: texture,
 				roughness: surface.roughness,
@@ -1421,12 +1616,69 @@ export class DiceScene {
 				// On a gemstone they're paint on the stone, and the picture gives where there's paint too (its red); its edges are bare stone unless they've been given a colour
 				const part = (roughness: number, metalness: number, paint = false) => `rgb(${paint ? 255 : 0}, ${Math.round(roughness * 255)}, ${Math.round(metalness * 255)})`;
 				const ink = part(surface.inkRoughness ?? surface.roughness, surface.inkMetalness ?? surface.metalness, !!style.gem);
-				const parts = new CanvasTexture(drawAtlas(definition, { name: 'parts', face: part(surface.roughness, surface.metalness), ink: ink, rim: (style.rim === 'transparent') ? style.rim : ink }));
+				const flakes = style.pattern?.type === 'flakes';
+				const parts = new CanvasTexture(drawAtlas(
+					definition,
+					{ name: 'parts', face: part(surface.roughness, surface.metalness), ink: ink, halo: style.halo ? ink : undefined, rim: (style.rim === 'transparent') ? style.rim : ink },
+					flakes ? (ctx, width, height) => drawFlakes(ctx, width, height, ([ , , shine ]) => part(FLAKE.roughness + (shine * 0.2), FLAKE.metalness)) : undefined
+				));
 				parts.anisotropy = texture.anisotropy;
 				material.roughnessMap = parts;
 				material.metalnessMap = parts;
 				material.roughness = 1;
 				material.metalness = 1;
+			}
+
+			if (style.pattern?.type === 'flakes') {
+				// Each flake lies its own way, so they catch the light one after another as the die turns. The numbers lie flat
+				const flat = 'rgb(128, 128, 255)';
+				const tilts = new CanvasTexture(drawAtlas(definition, { name: 'tilts', face: flat, ink: flat, halo: flat, rim: flat }, (ctx, width, height) => {
+					drawFlakes(ctx, width, height, ([ , way, tilt ]) => {
+						const angle = way * Math.PI * 2;
+						const lean = Math.sin(tilt * 0.5);
+						return `rgb(${[ Math.cos(angle) * lean, Math.sin(angle) * lean, Math.sqrt(1 - (lean ** 2)) ].map(v => Math.round((v * 127.5) + 127.5)).join(', ')})`;
+					});
+				}));
+				tilts.anisotropy = texture.anisotropy;
+				material.normalMap = tilts;
+			}
+
+			if (style.pattern?.type === 'nap') {
+				// The pile leans the way it was brushed, and each fibre a little its own way: that's what makes the cloth's sheen come and go across a face.
+				// The numbers lie flat
+				const flat = 'rgb(128, 128, 255)';
+				const lean = ([ , way, tilt ]: [ number, number, number ], most: number, opacity = 1) => {
+					const angle = way * Math.PI * 2;
+					const amount = Math.sin((0.4 + (tilt * 0.6)) * most);
+					return `rgba(${[ Math.cos(angle) * amount, Math.sin(angle) * amount, Math.sqrt(1 - (amount ** 2)) ].map(v => Math.round((v * 127.5) + 127.5)).join(', ')}, ${opacity})`;
+				};
+				const pile = new CanvasTexture(drawAtlas(definition, { name: 'leans', face: flat, ink: flat, halo: style.halo ? flat : undefined, rim: 'transparent' }, (ctx, width, height) => {
+					drawNap(ctx, width, height, (own, opacity) => lean(own, 0.6, opacity), own => lean(own, 0.5));
+				}));
+				pile.anisotropy = texture.anisotropy;
+				material.normalMap = pile;
+			}
+
+			if (surface.film) {
+				const film = new CanvasTexture(drawAtlas(definition, { name: 'film', face: '#ffffff', ink: '#000000', halo: style.halo ? '#000000' : undefined, rim: 'rgba(0, 0, 0, 0.5)' }));
+				film.anisotropy = texture.anisotropy;
+				const { cols, rows } = definition.atlas;
+				material.iridescence = surface.film.strength;
+				material.iridescenceIOR = 1.6;
+				material.iridescenceMap = film;
+				[ material.iridescenceThicknessMinimum, material.iridescenceThicknessMaximum ] = surface.film.thickness;
+				material.iridescenceThicknessMap = new CanvasTexture(drawSwirls(cols * CELL_SIZE, rows * CELL_SIZE));
+			}
+
+			if (surface.sheen) {
+				// The numbers are printed on the cloth, and have no pile to catch the light
+				const pile = new CanvasTexture(drawAtlas(definition, { name: 'pile', face: '#ffffff', ink: '#000000', halo: style.halo ? '#000000' : undefined, rim: 'transparent' }));
+				pile.colorSpace = SRGBColorSpace;
+				pile.anisotropy = texture.anisotropy;
+				material.sheen = surface.sheen.strength;
+				material.sheenRoughness = surface.sheen.roughness;
+				material.sheenColor.set(surface.sheen.color);
+				material.sheenColorMap = pile;
 			}
 
 			if (surface.reflection) {

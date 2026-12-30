@@ -19,6 +19,23 @@ describe('updateOptions', () => {
 
 		expect(options.diceStyle).toBe('plastic');
 	});
+
+	it('gives existing options dice of the usual colour', () => {
+		const options = {} as Options;
+
+		UpdateLogic.updateOptions(options);
+
+		expect(options.diceColor).toBe('#1c1c1e');
+		expect(options.diceMarkingsColor).toBeNull();
+	});
+
+	it('keeps the dice quiet in existing options', () => {
+		const options = {} as Options;
+
+		UpdateLogic.updateOptions(options);
+
+		expect(options.diceSound).toBe(false);
+	});
 });
 
 describe('updateSourcebook', () => {

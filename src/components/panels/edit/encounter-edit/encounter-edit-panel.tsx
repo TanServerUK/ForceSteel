@@ -25,6 +25,7 @@ import { EncounterDifficultyBar } from '@/components/panels/encounter-difficulty
 import { EncounterDifficultyLogic } from '@/logic/encounter-difficulty-logic';
 import { EncounterGeneratePanel } from '@/components/panels/encounter-generate/encounter-generate-panel';
 import { EncounterLogic } from '@/logic/encounter-logic';
+import { EncounterMuster } from '@/components/panels/encounter-muster/encounter-muster';
 import { EncounterObjectiveEditPanel } from '@/components/panels/edit/encounter-objective-edit/encounter-objective-edit-panel';
 import { EncounterPanel } from '@/components/panels/elements/encounter-panel/encounter-panel';
 import { Expander } from '@/components/controls/expander/expander';
@@ -55,7 +56,7 @@ import { Toggle } from '@/components/controls/toggle/toggle';
 import { UndoButtons } from '@/components/controls/undo-buttons/undo-buttons';
 import { Utils } from '@/utils/utils';
 import { getMotion } from '@/utils/motion';
-import { throwToken } from '@/utils/throw-token';
+import { throwToken } from '@/graphics/effects/throw-token';
 import { useChangeCount } from '@/hooks/use-change-count';
 import { useMotion } from '@/hooks/use-motion';
 
@@ -997,6 +998,12 @@ export const EncounterEditPanel = (props: Props) => {
 											<EncounterPanel encounter={encounter} sourcebooks={props.sourcebooks} mode={PanelMode.Full} />
 										</SelectablePanel>
 									)
+								},
+								{
+									key: 'muster',
+									label: 'Muster',
+									// (Only there while it's being looked at: drawing it takes a lot more than the other tabs do)
+									children: activeRightTabKey === 'muster' ? <EncounterMuster encounter={shownEncounter} sourcebooks={props.sourcebooks} /> : null
 								},
 								{
 									key: 'monsters',

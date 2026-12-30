@@ -3,11 +3,16 @@ import { SheetPageSize } from '@/enums/sheet-page-size';
 
 export interface Options {
 	// App
-	cookieConsent: boolean;
 	showDataSource: boolean;
 	show3DDice: boolean;
 	// What the 3D dice look like they're made of
-	diceStyle: 'plastic' | 'metal' | 'stone' | 'gem' | 'glass';
+	diceStyle: 'plastic' | 'metal' | 'stone' | 'marble' | 'gem' | 'glass' | 'pearl' | 'glitter' | 'iridescent' | 'velvet' | 'liquid';
+	// The colour of the 3D dice, whatever they're made of, as hex
+	diceColor: string;
+	// The colour of the markings in dice that have them (marble's veins, say), as hex; null for shades of the dice's own colour
+	diceMarkingsColor: string | null;
+	// Whether the 3D dice can be heard
+	diceSound: boolean;
 	// How a signature ability's card is picked out from the rest
 	signatureDisplay: 'none' | 'gold edge' | 'gilt' | 'foil';
 	// How much moves when something changes: nothing, just what shows where things went, or that plus the flourishes

@@ -1246,10 +1246,12 @@ export class FactoryLogic {
 	static createOptions = (): Options => {
 		return {
 			// App
-			cookieConsent: false,
 			showDataSource: false,
 			show3DDice: true,
 			diceStyle: 'plastic',
+			diceColor: '#1c1c1e',
+			diceMarkingsColor: null,
+			diceSound: false,
 			signatureDisplay: 'gold edge',
 			motion: 'full',
 			// Hero

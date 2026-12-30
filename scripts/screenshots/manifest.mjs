@@ -40,11 +40,9 @@ const heroPanelViewport = { width: 1200, height: 720 };
 const selectSessionItem = name => async page => page.locator('.session-page-content-selector').getByText(name, { exact: true }).click();
 
 // Maps open zoomed to fit, which in a screenshot-sized window is too small for the floor
-// textures to be drawn (they need 16px squares), so zoom in with the + button in Map mode's Zoom popover
+// textures to be drawn (they need 16px squares), so zoom in with the + button in the view bar's Zoom popover
 const zoomMapIn = steps => async (page, settle) => {
-	await page.locator('.top-toolbar .ant-segmented-item', { hasText: /^Map$/ }).first().click();
-	await settle();
-	const zoomButton = page.locator('.top-toolbar').getByRole('button', { name: 'Zoom' });
+	const zoomButton = page.locator('.tactical-map-toolbar.view-bar').getByRole('button', { name: 'Zoom' });
 	await zoomButton.click();
 	await settle();
 	const zoomIn = page.locator('.ant-popover:not(.ant-popover-hidden) .number-spin .spin-buttons').last().locator('.spin-button');
@@ -107,12 +105,11 @@ const clickTab = name => async page => page.locator('.ant-segmented-item, .ant-t
 
 const clickHeader = name => async page => page.locator('.app-header').getByRole('button', { name: name }).click();
 
-// The monster builder opens on the group, so the monster has to be picked from the dropdown
+// The monster builder opens on the group, so the monster has to be picked from the line-up
 // before its own tabs appear
 const pickMonster = async (page, settle) => {
-	await page.locator('.ant-select').first().click();
-	await settle();
-	await page.locator('.ant-select-item-option').nth(1).click();
+	// (The first in the line-up is the group itself)
+	await page.locator('.monster-line-up .line-up-member').nth(1).click();
 	await settle();
 };
 
@@ -720,7 +717,7 @@ export const shots = [
 			await selectSessionItem('The Sunken Vault')(page);
 			await settle();
 			await zoomMapIn(2)(page, settle);
-			await page.locator('.ant-segmented-item', { hasText: /^Minis$/ }).first().click();
+			await page.locator('.tactical-map-rail-button', { hasText: /^Minis$/ }).first().click();
 			await settle();
 			await page.locator('.ant-segmented-item', { hasText: /^Add$/ }).first().click();
 			await settle();

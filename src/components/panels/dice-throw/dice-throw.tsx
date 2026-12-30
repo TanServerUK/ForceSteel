@@ -1,7 +1,8 @@
-import { DiceStage, StageArea } from '@/components/panels/dice-stage/dice-stage';
+import { DiceStage, StageArea } from '@/graphics/dice/dice-stage';
 import { RefObject, useEffect, useRef, useState } from 'react';
 import { DieResult } from '@/models/die-result';
 import { getMotion } from '@/utils/motion';
+import { useDiceColor } from '@/hooks/use-dice-color';
 import { useOptions } from '@/contexts/data-context';
 
 interface Props {
@@ -77,9 +78,13 @@ const getArea = (anchor: HTMLElement | null): StageArea => {
  */
 export const DiceThrow = (props: Props) => {
 	const options = useOptions();
+	const { color } = useDiceColor();
 	const anchorRef = useRef<HTMLSpanElement>(null);
-	// The dice are thrown as the style is when they're thrown: changing it doesn't throw them again
+	// The dice are thrown as the style and colour are when they're thrown: changing them doesn't throw them again
 	const lookRef = useRef(options.diceStyle);
+	const colorRef = useRef(color);
+	const markingsRef = useRef(options.diceMarkingsColor);
+	const soundRef = useRef(options.diceSound);
 	const onSettledRef = useRef(props.onSettled);
 	const onRerollRef = useRef(props.onReroll);
 	const getFlourishRef = useRef(props.getFlourish);
@@ -91,6 +96,9 @@ export const DiceThrow = (props: Props) => {
 		onRerollRef.current = props.onReroll;
 		getFlourishRef.current = props.getFlourish;
 		lookRef.current = options.diceStyle;
+		colorRef.current = color;
+		markingsRef.current = options.diceMarkingsColor;
+		soundRef.current = options.diceSound;
 	});
 
 	const canReroll = props.onReroll !== undefined;
@@ -137,6 +145,9 @@ export const DiceThrow = (props: Props) => {
 				from: getFrom(),
 				animate: getMotion() !== 'off',
 				look: lookRef.current,
+				color: colorRef.current,
+				markings: markingsRef.current,
+				sound: soundRef.current,
 				onSettled: values => onSettledRef.current(values),
 				onReroll: onRerollRef.current ? () => onRerollRef.current?.() : undefined,
 				getFlourish: getFlourishRef.current ? values => getFlourishRef.current ? getFlourishRef.current(values) : null : undefined

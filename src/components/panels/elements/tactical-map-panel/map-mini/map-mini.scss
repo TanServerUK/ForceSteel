@@ -204,6 +204,19 @@
 		border-radius: 50%;
 		background-color: rgb(50, 50, 50);
 	}
+
+	// The mini itself (its token, ring and badges) stays upright for whoever's looking, however they've turned the map;
+	// the mini's square, and the squares it's dragged over, turn with the map
+	.mini-upright {
+		position: absolute;
+		inset: 0;
+		transform: var(--map-view-upright, none);
+	}
+
+	.map-upright-text {
+		display: inline-block;
+		transform: var(--map-view-upright, none);
+	}
 }
 
 // What a mini's popover shows: who it is, their stamina, how they're moving, their conditions, and any notes
