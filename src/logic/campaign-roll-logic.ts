@@ -1,119 +1,76 @@
-import { CampaignRoll } from '@/models/campaign-message';
+import { CAMPAIGN_DICE_VERSION, CampaignRoll, MAX_HERO_NAME_LENGTH, MAX_LABEL_LENGTH } from '@/logic/campaign-dice-protocol';
 import { Collections } from '@/utils/collections';
 import { CreatureLogic } from '@/logic/creature-logic';
-import { DieType } from '@/enums/die-type';
+import { DieResult } from '@/models/die-result';
 import { Hero } from '@/models/hero';
 import { Monster } from '@/models/monster';
-import { RollState } from '@/enums/roll-state';
-
-const MAX_ID_LENGTH = 64;
-const MAX_TEXT_LENGTH = 100;
-const MAX_DICE = 20;
-const MAX_BONUSES = 10;
-const MAX_NUMBER = 1000;
+import { RollLogic } from '@/logic/roll-logic';
 
 /** What there is to say about a plain roll of some dice; an ability's or a test's also has a tier, for example */
-export type CampaignRollOptions = Pick<CampaignRoll, 'label' | 'dice'> & Partial<Pick<CampaignRoll, 'bonuses' | 'tier' | 'critical' | 'rollState' | 'rerolled'>>;
+export type CampaignRollData = Pick<CampaignRoll, 'kind' | 'label' | 'dice'> & Partial<Pick<CampaignRoll, 'modifier' | 'tier' | 'critical' | 'outcome' | 'rerolled'>>;
 
 /**
- * The rolls that devices using the same Warehouse campaign share, as plain functions.
+ * The rolls that devices using the same Warehouse campaign show each other, as plain functions.
  */
 export class CampaignRollLogic {
 	/**
-	 * A roll to share with the campaign; null if it isn't to be shared, which is any that isn't a hero's.
+	 * A roll to send to the campaign; null if it isn't to be sent, which is any that isn't a hero's.
 	 */
-	static createRoll = (id: string, creature: Hero | Monster | null, data: CampaignRollOptions): CampaignRoll | null => {
-		if (!creature || CreatureLogic.isMonster(creature)) {
+	static createRoll = (rollID: string, creature: Hero | Monster | null, data: CampaignRollData): CampaignRoll | null => {
+		if (!CreatureLogic.isHero(creature)) {
 			return null;
 		}
 
-		const bonuses = (data.bonuses ?? []).filter(b => b !== 0);
+		const modifier = data.modifier ?? 0;
 		return {
-			id: id,
-			hero: CampaignRollLogic.tidyText(creature.name) || 'Unnamed Hero',
-			label: CampaignRollLogic.tidyText(data.label) || 'Roll',
+			v: CAMPAIGN_DICE_VERSION,
+			type: 'roll',
+			rollId: rollID,
+			revision: 0,
+			heroId: creature.id,
+			heroName: CampaignRollLogic.tidyText(creature.name, MAX_HERO_NAME_LENGTH) || 'Unnamed Hero',
+			kind: data.kind,
+			label: CampaignRollLogic.tidyText(data.label, MAX_LABEL_LENGTH) || 'Roll',
 			dice: data.dice,
-			bonuses: bonuses,
-			total: CampaignRollLogic.getTotal(data.dice.map(d => d.value), bonuses),
+			modifier: modifier,
+			total: Collections.sum(data.dice, d => d.value) + modifier,
 			tier: data.tier ?? null,
 			critical: data.critical ?? false,
-			rollState: data.rollState ?? RollState.Standard,
+			outcome: data.outcome ?? null,
 			rerolled: data.rerolled ?? false
 		};
 	};
 
-	private static tidyText = (text: string) => text.trim().slice(0, MAX_TEXT_LENGTH).trim();
-
-	private static getTotal = (dice: number[], bonuses: number[]) => Collections.sum([ ...dice, ...bonuses ], n => n);
-
-	private static isNumber = (value: unknown): value is number => Number.isInteger(value) && (Math.abs(value as number) <= MAX_NUMBER);
-
-	private static isText = (value: unknown, maxLength: number): value is string => (typeof value === 'string') && (value.trim().length > 0) && (value.length <= maxLength);
-
-	private static getSides = (type: unknown) => {
-		switch (type) {
-			case DieType.D3:
-				return 3;
-			case DieType.D6:
-				return 6;
-			case DieType.D10:
-				return 10;
+	/**
+	 * A roll whose dice haven't been thrown again, but which might come out differently now (its edge or bane has changed, say).
+	 *
+	 * @param roll the roll as it was last sent
+	 * @param latest what it comes to now
+	 * @returns its next revision; null if it still comes to the same
+	 */
+	static getRevision = (roll: CampaignRoll, latest: CampaignRoll): CampaignRoll | null => {
+		if ((latest.heroId !== roll.heroId) || ((latest.total === roll.total) && (latest.tier === roll.tier) && (latest.critical === roll.critical))) {
+			return null;
 		}
-		return 0;
+		return { ...roll, revision: roll.revision + 1, modifier: latest.modifier, total: latest.total, tier: latest.tier, critical: latest.critical, outcome: latest.outcome };
 	};
 
+	// (An emoji is two characters, so one that's cut in half goes too)
+	private static tidyText = (text: string, maxLength: number) => text.trim().slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '').trim();
+
 	/**
-	 * Check a roll another device sent; returns a tidy copy, or null if any of it doesn't make sense.
+	 * A roll's dice, to be thrown; null if there are any that there isn't a model of.
 	 */
-	static checkRoll = (roll: unknown): CampaignRoll | null => {
-		if (!roll || (typeof roll !== 'object')) {
-			return null;
+	static getDice = (dice: CampaignRoll['dice']): DieResult[] | null => {
+		const results: DieResult[] = [];
+		for (const die of dice) {
+			const type = RollLogic.getDieType(die.sides);
+			if (!type) {
+				return null;
+			}
+			results.push({ type: type, value: die.value });
 		}
-		const r = roll as Record<string, unknown>;
-
-		if (!CampaignRollLogic.isText(r.id, MAX_ID_LENGTH) || !CampaignRollLogic.isText(r.hero, MAX_TEXT_LENGTH) || !CampaignRollLogic.isText(r.label, MAX_TEXT_LENGTH)) {
-			return null;
-		}
-
-		if (!Array.isArray(r.dice) || (r.dice.length === 0) || (r.dice.length > MAX_DICE)) {
-			return null;
-		}
-		const dice = (r.dice as unknown[]).map(d => {
-			const die = (d && (typeof d === 'object') ? d : {}) as Record<string, unknown>;
-			const valid = CampaignRollLogic.isNumber(die.value) && (die.value >= 1) && (die.value <= CampaignRollLogic.getSides(die.type));
-			return valid ? { type: die.type as DieType, value: die.value as number } : null;
-		}).filter(d => d !== null);
-		if (dice.length !== r.dice.length) {
-			return null;
-		}
-
-		if (!Array.isArray(r.bonuses) || (r.bonuses.length > MAX_BONUSES) || !(r.bonuses as unknown[]).every(CampaignRollLogic.isNumber)) {
-			return null;
-		}
-		const bonuses = [ ...r.bonuses as number[] ];
-		if (r.total !== CampaignRollLogic.getTotal(dice.map(d => d.value), bonuses)) {
-			return null;
-		}
-
-		if (![ 1, 2, 3, null ].includes(r.tier as number | null) || !Object.values(RollState).includes(r.rollState as RollState)) {
-			return null;
-		}
-		if ((typeof r.critical !== 'boolean') || (typeof r.rerolled !== 'boolean')) {
-			return null;
-		}
-
-		return {
-			id: r.id,
-			hero: r.hero,
-			label: r.label,
-			dice: dice,
-			bonuses: bonuses,
-			total: r.total as number,
-			tier: r.tier as CampaignRoll['tier'],
-			critical: r.critical,
-			rollState: r.rollState as RollState,
-			rerolled: r.rerolled
-		};
+		return results;
 	};
 
 	/**
@@ -121,28 +78,20 @@ export class CampaignRollLogic {
 	 */
 	static formatTotal = (roll: CampaignRoll) => {
 		const dice = roll.dice.map(d => d.value).join(' + ');
-		const bonuses = roll.bonuses.map(b => ` ${b < 0 ? '-' : '+'} ${Math.abs(b)}`).join('');
-		return (roll.dice.length + roll.bonuses.length > 1) ? `${dice}${bonuses} = ${roll.total}` : dice;
+		const modifier = roll.modifier ? ` ${roll.modifier < 0 ? '-' : '+'} ${Math.abs(roll.modifier)}` : '';
+		return ((roll.dice.length > 1) || modifier) ? `${dice}${modifier} = ${roll.total}` : dice;
 	};
 
 	/**
 	 * What else there is to say about a roll, eg 'Tier 3'.
 	 */
 	static getNotes = (roll: CampaignRoll) => {
-		const notes: string[] = [];
-		if (roll.critical) {
-			// (A critical hit is tier 3 whatever the roll's state)
-			notes.push('Critical');
-		} else if ([ RollState.DoubleEdge, RollState.DoubleBane ].includes(roll.rollState)) {
-			notes.push(roll.rollState);
-		}
-		if (roll.tier !== null) {
-			notes.push(`Tier ${roll.tier}`);
-		}
-		if (roll.rerolled) {
-			notes.push('Rerolled');
-		}
-		return notes;
+		return [
+			roll.tier !== null ? `Tier ${roll.tier}` : null,
+			roll.outcome === 'success' ? 'Success' : roll.outcome === 'failure' ? 'Failure' : null,
+			roll.critical ? 'Critical' : null,
+			roll.rerolled ? 'Rerolled' : null
+		].filter(note => note !== null);
 	};
 
 	/**

@@ -1,13 +1,11 @@
-import { CampaignMessage, CampaignRoll } from '@/models/campaign-message';
+import { CAMPAIGN_DICE_APP_ID, CAMPAIGN_DICE_VERSION, CampaignHello, CampaignMessage, CampaignRoll, checkCampaignMessage, getCampaignRoomCode } from '@/logic/campaign-dice-protocol';
+import { CampaignClient, CampaignLinkLogic, SentRoll } from '@/logic/campaign-link-logic';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { CampaignLinkLogic } from '@/logic/campaign-link-logic';
 import { ConnectionSettings } from '@/models/connection-settings';
 import { ReconnectLogic } from '@/logic/reconnect-logic';
 import { TrysteroTransport } from '@/services/player-link/trystero-transport';
 import { Utils } from '@/utils/utils';
 
-// Its own app ID, so that nothing done here touches connections to a director's session
-const APP_ID = 'forgesteel-campaign';
 // Which device (or window) this is, to the others; a new one each time the page loads
 const CLIENT_ID = Utils.guid();
 
@@ -24,6 +22,8 @@ const RESTART_MAX_MS = 5 * 60000;
 // How long an error is shown for, unless it happens again
 const ERROR_MS = 2 * 60000;
 
+const createHello = (reply: boolean): CampaignHello => ({ v: CAMPAIGN_DICE_VERSION, type: 'hello', client: 'app', clientId: CLIENT_ID, ...(reply ? { reply: true } : {}) });
+
 /**
  * Connects this device to everyone else using the same Warehouse campaign (that is, the same Warehouse key), in the background.
  * There's no session, director or join code. Without a Warehouse, it does nothing.
@@ -33,8 +33,8 @@ const ERROR_MS = 2 * 60000;
  */
 export const useCampaignLink = (settings: ConnectionSettings, active: boolean) => {
 	const key = active ? CampaignLinkLogic.getKey(settings) : null;
-	// The client ID of everyone who has said hello, by peer ID
-	const [ clients, setClients ] = useState<Record<string, string>>({});
+	// Everyone who has said hello, by peer ID
+	const [ clients, setClients ] = useState<Record<string, CampaignClient>>({});
 	const [ error, setError ] = useState<string | null>(null);
 	// Changing this starts a fresh connection
 	const [ attempt, setAttempt ] = useState(0);
@@ -42,9 +42,21 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 	const failuresRef = useRef(0);
 	// Sends to everyone who's connected; null while there's no connection
 	const sendRef = useRef<((message: CampaignMessage) => void) | null>(null);
+	// This device's latest rolls, while there's a campaign to send them to. A roll made as the connection is being made again gets there this way
+	const recentRef = useRef<SentRoll[] | null>(null);
 	const rollHandlersRef = useRef(new Set<(roll: CampaignRoll) => void>());
 
-	const sendRoll = useCallback((roll: CampaignRoll) => sendRef.current?.(CampaignLinkLogic.createRollMessage(roll)), []);
+	const sendRoll = useCallback((roll: CampaignRoll) => {
+		if (!recentRef.current) {
+			return;
+		}
+		recentRef.current = CampaignLinkLogic.addRecentRoll(recentRef.current, roll, Date.now());
+		try {
+			sendRef.current?.(roll);
+		} catch (err) {
+			console.error(err);
+		}
+	}, []);
 	const subscribeRolls = useCallback((handler: (roll: CampaignRoll) => void) => {
 		const handlers = rollHandlersRef.current;
 		handlers.add(handler);
@@ -55,7 +67,12 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 
 	useEffect(() => {
 		failuresRef.current = 0;
-		return () => setError(null);
+		recentRef.current = key ? [] : null;
+		return () => {
+			// (What was rolled in one campaign isn't sent to the next)
+			recentRef.current = null;
+			setError(null);
+		};
 	}, [ key ]);
 
 	useEffect(() => {
@@ -65,7 +82,7 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 
 		let closed = false;
 		let transport: TrysteroTransport<CampaignMessage> | null = null;
-		let current: Record<string, string> = {};
+		let current: Record<string, CampaignClient> = {};
 		let startedAt = Date.now();
 		let checkedAt = Date.now();
 		let heardAt = 0;
@@ -73,7 +90,7 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 		let replyTimer: ReturnType<typeof setTimeout> | null = null;
 		const restartAfter = ReconnectLogic.getDelay(failuresRef.current, RESTART_MS, RESTART_MAX_MS);
 
-		const updateClients = (next: Record<string, string>) => {
+		const updateClients = (next: Record<string, CampaignClient>) => {
 			current = next;
 			setClients(next);
 		};
@@ -97,31 +114,35 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 			if (closed) {
 				return;
 			}
-			const link = new TrysteroTransport<CampaignMessage>(code, APP_ID, true);
+			const link = new TrysteroTransport<CampaignMessage>(code, CAMPAIGN_DICE_APP_ID, true);
 			transport = link;
 			sendRef.current = message => link.send(message);
 			startedAt = Date.now();
 			link.subscribe((received, from) => {
-				const message = CampaignLinkLogic.checkMessage(received);
+				const message = checkCampaignMessage(received);
 				if (closed || !message) {
 					return;
 				}
 				heardAt = Date.now();
 				failuresRef.current = 0;
 				setError(null);
-				if (message.kind === 'roll') {
-					rollHandlersRef.current.forEach(handler => handler(message.roll));
+				if (message.type === 'roll') {
+					rollHandlersRef.current.forEach(handler => handler(message));
 					return;
 				}
-				if (current[from] !== message.clientID) {
-					updateClients({ ...current, [from]: message.clientID });
+				const id = message.clientId ?? from;
+				if ((current[from]?.id !== id) || (current[from].client !== message.client)) {
+					updateClients({ ...current, [from]: { client: message.client, id: id } });
 				}
 				if (message.reply) {
-					link.send(CampaignLinkLogic.createHello(CLIENT_ID, false), from);
+					link.send(createHello(false), from);
 				}
 			});
 			link.subscribeEvents({
-				onPeerJoin: peerID => link.send(CampaignLinkLogic.createHello(CLIENT_ID, false), peerID),
+				onPeerJoin: peerID => {
+					link.send(createHello(false), peerID);
+					CampaignLinkLogic.getRecentRolls(recentRef.current ?? [], Date.now()).forEach(r => link.send(r.roll, peerID));
+				},
 				onPeerLeave: peerID => {
 					if (!closed && current[peerID]) {
 						updateClients(Object.fromEntries(Object.entries(current).filter(([ id ]) => id !== peerID)));
@@ -136,7 +157,7 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 		};
 
 		if (crypto.subtle) {
-			CampaignLinkLogic.getRoomCode(key)
+			getCampaignRoomCode(key)
 				.then(start)
 				// (What went wrong isn't logged, as it can have the room code in it)
 				.catch(() => reportError('join-failed'));
@@ -155,7 +176,7 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 				restart();
 			} else if (!replyTimer) {
 				const askedAt = Date.now();
-				transport.send(CampaignLinkLogic.createHello(CLIENT_ID, true), peerIDs);
+				transport.send(createHello(true), peerIDs);
 				replyTimer = setTimeout(() => {
 					replyTimer = null;
 					if (heardAt < askedAt) {
@@ -224,7 +245,7 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 		others: CampaignLinkLogic.getOthersCount(clients, CLIENT_ID),
 		/** What's wrong with the connection, if anything is */
 		error: error,
-		/** Show a roll to everyone else in the campaign */
+		/** Send a roll to everyone else in the campaign */
 		sendRoll: sendRoll,
 		/** Be told of each roll someone else in the campaign makes; returns a function that stops it */
 		subscribeRolls: subscribeRolls

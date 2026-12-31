@@ -14,7 +14,7 @@ const RELAY_ONLY_KEY = 'forgesteel-relay-only';
  * after that, messages go directly between devices. Where a network blocks direct connections (such as most mobile data),
  * they go through the relay (TURN) server, if one is set up (see Config.getRelayServer); without one, those devices can't connect.
  */
-export class TrysteroTransport<TMessage extends { kind: string } = PlayerMessage> implements PlayerTransport<TMessage> {
+export class TrysteroTransport<TMessage extends { kind: string } | { type: string } = PlayerMessage> implements PlayerTransport<TMessage> {
 	private readonly room: Room;
 	private readonly action: MessageAction<string>;
 	private readonly errorHandlers = new Set<(code: string, message: string) => void>();
@@ -57,7 +57,7 @@ export class TrysteroTransport<TMessage extends { kind: string } = PlayerMessage
 
 		return this.action
 			.send(JSON.stringify(message), { target: to ?? null })
-			.catch(err => this.reportError('send-failed', `Couldn't send ${message.kind}: ${err}`));
+			.catch(err => this.reportError('send-failed', `Couldn't send ${'type' in message ? message.type : message.kind}: ${err}`));
 	}
 
 	subscribe(handler: (message: TMessage, from: string) => void) {

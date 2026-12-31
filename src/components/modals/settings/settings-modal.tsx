@@ -113,9 +113,9 @@ export const SettingsModal = (props: Props) => {
 			saveOptions(copy);
 		};
 
-		const setShareDiceRolls = (value: boolean) => {
+		const setShowCampaignRolls = (value: boolean) => {
 			const copy = Utils.copy(options);
-			copy.shareDiceRolls = value;
+			copy.showCampaignRolls = value;
 			setOptions(copy);
 			saveOptions(copy);
 		};
@@ -152,7 +152,14 @@ export const SettingsModal = (props: Props) => {
 					{options.show3DDice ? <DiceColor value={options.diceColor} onChange={setDiceColor} /> : null}
 					{options.show3DDice ? <DiceMarkingsColor style={options.diceStyle} value={options.diceMarkingsColor} onChange={setDiceMarkingsColor} /> : null}
 					{options.show3DDice ? <Toggle label='Dice sounds' value={options.diceSound} onChange={setDiceSound} /> : null}
-					{CampaignLinkLogic.getKey(connectionSettings) ? <Toggle label='Share dice rolls with my campaign' value={options.shareDiceRolls} onChange={setShareDiceRolls} /> : null}
+					{
+						CampaignLinkLogic.getKey(connectionSettings) ?
+							<div>
+								<Toggle label={'Show other players\' dice rolls'} value={options.showCampaignRolls} onChange={setShowCampaignRolls} />
+								<div className='ds-text dimmed-text small-text' style={{ padding: '0 10px' }}>Your own hero rolls are always shared with your campaign.</div>
+							</div>
+							: null
+					}
 					<LabelControl
 						label='Motion'
 						control={

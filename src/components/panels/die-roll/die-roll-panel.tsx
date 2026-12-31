@@ -1,6 +1,7 @@
 import { Alert, Button, Drawer, Flex, Segmented, Slider, Statistic } from 'antd';
 import { ReactNode, RefObject, useEffect, useRef, useState } from 'react';
 import { BarChartOutlined } from '@ant-design/icons';
+import { CampaignRollData } from '@/logic/campaign-roll-logic';
 import { Collections } from '@/utils/collections';
 import { CreatureLogic } from '@/logic/creature-logic';
 import { DiceThrow } from '@/components/panels/dice-throw/dice-throw';
@@ -15,13 +16,13 @@ import { Random } from '@/utils/random';
 import { RollLogic } from '@/logic/roll-logic';
 import { RollState } from '@/enums/roll-state';
 import { useOptions } from '@/contexts/data-context';
-import { useShareRoll } from '@/hooks/use-campaign-rolls';
+import { useSendRoll } from '@/hooks/use-campaign-rolls';
 
 import './die-roll-panel.scss';
 
 interface Props {
 	type: 'Power Roll' | 'Saving Throw';
-	// What it's for (an ability's name, say), to show the rest of the user's campaign; the type of roll if not given
+	// What it's for (an ability's name, say), to tell the rest of the user's campaign; the type of roll if not given
 	label?: string;
 	modifiers: number[];
 	rollState: RollState;
@@ -39,9 +40,9 @@ export const DieRollPanel = (props: Props) => {
 	const [ dice, setDice ] = useState<DieResult[] | null>(null);
 	const [ rolling, setRolling ] = useState<boolean>(false);
 	const options = useOptions();
-	const share = useShareRoll();
-	// Whether what's in the air is a die being rerolled
-	const rerolling = useRef<boolean>(false);
+	const { sendRoll, reviseRoll } = useSendRoll();
+	// What was last thrown, which might not have landed yet
+	const thrownRef = useRef<number[] | null>(null);
 
 	const roll = () => {
 		const rolls: number[] = [];
@@ -56,8 +57,7 @@ export const DieRollPanel = (props: Props) => {
 		}
 
 		setResults(rolls);
-		rerolling.current = false;
-		shareRoll(rolls, false);
+		sendResult(rolls, false);
 
 		if (options.show3DDice) {
 			// The result is revealed once the dice come to rest
@@ -97,7 +97,7 @@ export const DieRollPanel = (props: Props) => {
 		if (!rerollRef.current?.(index)) {
 			// The dice have gone from the page (someone else's roll has taken their place, say), so they're all thrown again to show the new one
 			const rolls = results.map((r, n) => (n === index) ? Random.die(10) : r);
-			shareRoll(rolls, true);
+			sendResult(rolls, true);
 			setDice(rolls.map(r => ({ type: DieType.D10, value: r })));
 			startRolling();
 		}
@@ -109,9 +109,9 @@ export const DieRollPanel = (props: Props) => {
 		props.onRoll?.(null, false);
 	};
 
-	// Called as a die on the page is rerolled: what it will show isn't known until it lands
-	const onReroll = () => {
-		rerolling.current = true;
+	// Called as a die on the page is rerolled, with what the dice will show when it lands
+	const onReroll = (values: number[]) => {
+		sendResult(values, true);
 		startRolling();
 	};
 
@@ -120,10 +120,6 @@ export const DieRollPanel = (props: Props) => {
 		setResults(values);
 		setRolling(false);
 		setTierResult(values, props.rollState);
-		if (rerolling.current) {
-			rerolling.current = false;
-			shareRoll(values, true);
-		}
 	};
 
 	// A critical hit is 19 or 20 on the dice themselves
@@ -154,19 +150,34 @@ export const DieRollPanel = (props: Props) => {
 		}
 	};
 
-	// Shows a hero's roll to the rest of the user's campaign
-	const shareRoll = (rolls: number[], rerolled: boolean) => {
+	// What the rest of the user's campaign is told about a roll
+	const getResult = (rolls: number[], rerolled: boolean): CampaignRollData => {
 		const isPowerRoll = props.type === 'Power Roll';
-		share(props.creature, {
-			label: props.label ?? props.type,
-			dice: rolls.map(r => ({ type: DieType.D10, value: r })),
-			bonuses: [ ...props.modifiers, RollLogic.getBonus(props.rollState, props.type) ],
+		const modifier = Collections.sum([ ...props.modifiers, RollLogic.getBonus(props.rollState, props.type) ], m => m);
+		const saved = (Collections.sum(rolls, r => r) + modifier) >= (props.creature ? CreatureLogic.getSaveThreshold(props.creature) : 6);
+		return {
+			kind: isPowerRoll ? 'power-roll' : 'saving-throw',
+			label: props.label ?? (isPowerRoll ? 'Power roll' : 'Saving throw'),
+			dice: rolls.map(r => ({ sides: 10, value: r })),
+			modifier: modifier,
 			tier: isPowerRoll ? getTier(rolls, props.rollState) as 1 | 2 | 3 : null,
 			critical: isCritical(rolls),
-			rollState: isPowerRoll ? props.rollState : RollState.Standard,
+			outcome: isPowerRoll ? null : saved ? 'success' : 'failure',
 			rerolled: rerolled
-		});
+		};
 	};
+
+	const sendResult = (rolls: number[], rerolled: boolean) => {
+		thrownRef.current = rolls;
+		sendRoll(props.creature, getResult(rolls, rerolled));
+	};
+
+	// The edge or bane, or a modifier, can be changed after the roll; if that changes how it came out, they're told
+	useEffect(() => {
+		if (thrownRef.current) {
+			reviseRoll(props.creature, getResult(thrownRef.current, false));
+		}
+	});
 
 	// The dice flare for a critical hit, or for a tier 3 result
 	const getFlourish = (values: number[]) => {

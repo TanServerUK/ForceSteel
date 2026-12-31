@@ -37,14 +37,19 @@ describe('updateOptions', () => {
 		expect(options.diceSound).toBe(false);
 	});
 
-	it('shares dice rolls in existing options, unless that has been turned off', () => {
-		const options = {} as Options;
-		UpdateLogic.updateOptions(options);
-		expect(options.shareDiceRolls).toBe(true);
+	it('shows other players\' rolls in existing options, unless sharing rolls has been turned off', () => {
+		const update = (options: object) => {
+			UpdateLogic.updateOptions(options as Options);
+			return options;
+		};
 
-		options.shareDiceRolls = false;
-		UpdateLogic.updateOptions(options);
-		expect(options.shareDiceRolls).toBe(false);
+		expect(update({})).toHaveProperty('showCampaignRolls', true);
+		expect(update({ shareDiceRolls: true })).toHaveProperty('showCampaignRolls', true);
+		const off = update({ shareDiceRolls: false });
+		expect(off).toHaveProperty('showCampaignRolls', false);
+		expect(off).not.toHaveProperty('shareDiceRolls');
+		expect(update(off)).toHaveProperty('showCampaignRolls', false);
+		expect(update({ shareDiceRolls: false, showCampaignRolls: true })).toHaveProperty('showCampaignRolls', true);
 	});
 });
 

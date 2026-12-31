@@ -1,18 +1,25 @@
-import { CampaignMessage, CampaignRoll } from '@/models/campaign-message';
-import { CampaignRollLogic } from '@/logic/campaign-roll-logic';
+import { CampaignHello, CampaignRoll } from '@/logic/campaign-dice-protocol';
 import { ConnectionSettings } from '@/models/connection-settings';
 
-// Keeps the room code from being the hash of the key alone
-const ROOM_PREFIX = 'forgesteel-campaign:';
-const MAX_CLIENT_ID_LENGTH = 64;
+/** For how long a roll is sent to anyone who connects, in case they were there but had lost their connection when it was made */
+const RECENT_MS = 20000;
+
+/** A roll this device has made */
+export interface SentRoll {
+	roll: CampaignRoll;
+	sentAt: number;
+}
+
+/** What a connection said when it said hello */
+export interface CampaignClient {
+	client: CampaignHello['client'];
+	id: string;
+}
 
 /**
  * The link between devices using the same Warehouse campaign, as plain functions.
  */
 export class CampaignLinkLogic {
-	/** Devices only understand others on the same version; change this whenever the messages change */
-	static readonly VERSION = 2;
-
 	/**
 	 * The Warehouse key that everyone in the campaign shares, or null if a Warehouse isn't being used.
 	 */
@@ -21,55 +28,26 @@ export class CampaignLinkLogic {
 	};
 
 	/**
-	 * The code of the room that devices with this key meet in: the same for all of them, but the key can't be worked out from it.
-	 * It lets anyone who has it into the room, so (like the key) it's never shown, logged or sent.
-	 */
-	static getRoomCode = async (key: string) => {
-		const bytes = new TextEncoder().encode(`${ROOM_PREFIX}${key.trim()}`);
-		const hash = await crypto.subtle.digest('SHA-256', bytes);
-		return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
-	};
-
-	static createHello = (clientID: string, reply: boolean): CampaignMessage => {
-		return { kind: 'hello', version: CampaignLinkLogic.VERSION, clientID: clientID, reply: reply };
-	};
-
-	static createRollMessage = (roll: CampaignRoll): CampaignMessage => {
-		return { kind: 'roll', version: CampaignLinkLogic.VERSION, roll: roll };
-	};
-
-	/**
-	 * Check something another device sent; returns a tidy copy, or null if it should be ignored.
-	 */
-	static checkMessage = (message: unknown): CampaignMessage | null => {
-		if (!message || (typeof message !== 'object')) {
-			return null;
-		}
-		const m = message as Record<string, unknown>;
-		if (m.version !== CampaignLinkLogic.VERSION) {
-			return null;
-		}
-		if (m.kind === 'roll') {
-			const roll = CampaignRollLogic.checkRoll(m.roll);
-			return roll ? CampaignLinkLogic.createRollMessage(roll) : null;
-		}
-		if (m.kind !== 'hello') {
-			return null;
-		}
-		if ((typeof m.clientID !== 'string') || (m.clientID.length === 0) || (m.clientID.length > MAX_CLIENT_ID_LENGTH)) {
-			return null;
-		}
-		return CampaignLinkLogic.createHello(m.clientID, m.reply === true);
-	};
-
-	/**
-	 * How many other devices are connected. One that has reconnected can be there twice for a while, as its old connection goes, but is only counted once.
+	 * How many other devices are connected (not counting anything that only passes rolls on to another app).
+	 * One that has reconnected can be there twice for a while, as its old connection goes, but is only counted once.
 	 *
-	 * @param clients the client ID of each connection that has said hello, by peer ID
+	 * @param clients each connection that has said hello, by peer ID
 	 */
-	static getOthersCount = (clients: Record<string, string>, ownClientID: string) => {
-		return new Set(Object.values(clients).filter(id => id !== ownClientID)).size;
+	static getOthersCount = (clients: Record<string, CampaignClient>, ownClientID: string) => {
+		return new Set(Object.values(clients).filter(c => (c.client === 'app') && (c.id !== ownClientID)).map(c => c.id)).size;
 	};
+
+	/**
+	 * Remember a roll that's being sent, so that it can be sent to anyone who connects soon after. Only the latest revision of each is kept.
+	 */
+	static addRecentRoll = (recent: SentRoll[], roll: CampaignRoll, now: number): SentRoll[] => {
+		return [ ...CampaignLinkLogic.getRecentRolls(recent, now).filter(r => r.roll.rollId !== roll.rollId), { roll: roll, sentAt: now } ];
+	};
+
+	/**
+	 * The rolls to send to someone who has just connected.
+	 */
+	static getRecentRolls = (recent: SentRoll[], now: number) => recent.filter(r => (now - r.sentAt) <= RECENT_MS);
 
 	/**
 	 * What to tell the user about a connection error; null for one that isn't worth telling them about.

@@ -29,7 +29,7 @@ import { Utils } from '@/utils/utils';
 import { getMotion } from '@/utils/motion';
 import { useLevelUps } from '@/hooks/use-level-ups';
 import { useOptions } from '@/contexts/data-context';
-import { useShareRoll } from '@/hooks/use-campaign-rolls';
+import { useSendRoll } from '@/hooks/use-campaign-rolls';
 
 import './header-panel.scss';
 
@@ -142,7 +142,7 @@ const StatusTags = (props: StatusTagsProps) => {
 // Who the hero is and the numbers that are needed whatever else is on screen: vitals, characteristics, resources and statistics
 export const HeroHeaderPanel = (props: Props) => {
 	const options = useOptions();
-	const share = useShareRoll();
+	const { sendRoll } = useSendRoll();
 
 	// While something covers the sheet (a drawer the hero is being changed in, say), this goes on showing the hero as they were;
 	// when the sheet is back in view it catches up, so that what changed is seen to change
@@ -398,16 +398,14 @@ export const HeroHeaderPanel = (props: Props) => {
 			const extra = parseInt(dice[3] || '0');
 			const type = RollLogic.getDieType(sides);
 			const values = Array.from({ length: count }, () => Random.die(sides));
-			const shareGain = () => {
-				if (type) {
-					const name = (listKey === 'surges') ? 'Surges' : heroicResources.find(hr => hr.id === listKey)?.name;
-					share(hero, { label: `Gain ${name || 'Heroic Resource'}`, dice: values.map(v => ({ type: type, value: v })), bonuses: [ extra ] });
-				}
+			const sendGain = () => {
+				const name = (listKey === 'surges') ? 'Surges' : heroicResources.find(hr => hr.id === listKey)?.name;
+				sendRoll(hero, { kind: 'gain', label: `Gain ${name || 'Heroic Resource'}`, dice: values.map(v => ({ sides: sides, value: v })), modifier: extra });
 			};
 			if (options.show3DDice && type && (count <= MAX_DICE_THROWN)) {
 				// With 3D dice, the dice are thrown across the sheet, and the gain is made when they come to rest
 				if (!thrown || thrown.settled) {
-					shareGain();
+					sendGain();
 					setThrown({
 						listKey: listKey,
 						key: gain.key,
@@ -418,7 +416,7 @@ export const HeroHeaderPanel = (props: Props) => {
 				}
 			} else {
 				const value = values.reduce((sum, v) => sum + v, 0) + extra;
-				shareGain();
+				sendGain();
 				makeGain(listKey, gain, value);
 				showRolled(`${listKey}-${gain.key}`, value);
 			}

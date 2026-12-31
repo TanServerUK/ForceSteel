@@ -11,8 +11,8 @@ interface Props {
 	// Called with the values the dice show once they have come to rest (or straight away, if they can't be shown);
 	// and again after each reroll
 	onSettled: (values: number[]) => void;
-	// If given, the user can click a die to reroll it; called when they do, just before the die is thrown
-	onReroll?: () => void;
+	// If given, the user can click a die to reroll it; called when they do, just before the die is thrown, with the values the dice will show
+	onReroll?: (values: number[]) => void;
 	// Whether what the dice came to is worth marking: they flare for a top result ('high') or a critical hit ('crit')
 	getFlourish?: (values: number[]) => 'high' | 'crit' | null;
 	// If given, it's set to a function that rerolls one of the dice (by its place in `dice`), as a click on the die does:
@@ -111,7 +111,7 @@ export const DiceThrow = (props: Props) => {
 	useEffect(() => {
 		DiceStage.update(owner, {
 			onSettled: values => onSettledRef.current(values),
-			onReroll: canReroll ? () => onRerollRef.current?.() : undefined,
+			onReroll: canReroll ? values => onRerollRef.current?.(values) : undefined,
 			getFlourish: canFlourish ? values => getFlourishRef.current ? getFlourishRef.current(values) : null : undefined
 		});
 	}, [ owner, canReroll, canFlourish ]);
@@ -154,7 +154,7 @@ export const DiceThrow = (props: Props) => {
 				markings: markingsRef.current,
 				sound: soundRef.current,
 				onSettled: values => onSettledRef.current(values),
-				onReroll: onRerollRef.current ? () => onRerollRef.current?.() : undefined,
+				onReroll: onRerollRef.current ? values => onRerollRef.current?.(values) : undefined,
 				getFlourish: getFlourishRef.current ? values => getFlourishRef.current ? getFlourishRef.current(values) : null : undefined
 			})
 			.catch((err: unknown) => {

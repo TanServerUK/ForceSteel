@@ -12,7 +12,7 @@ import { Random } from '@/utils/random';
 import { ThunderboltOutlined } from '@ant-design/icons';
 import { Toggle } from '@/components/controls/toggle/toggle';
 import { Utils } from '@/utils/utils';
-import { useShareRoll } from '@/hooks/use-campaign-rolls';
+import { useSendRoll } from '@/hooks/use-campaign-rolls';
 import { useState } from 'react';
 
 const rolls: { label: string, die: DieType, sides: number, count: number }[] = [
@@ -37,7 +37,7 @@ export const RollMenu = (props: Props) => {
 	const [ dice, setDice ] = useState<DieResult[] | null>(null);
 	// (Not a copy: the footer is always there, and the settings can be changed elsewhere)
 	const options = useOptions();
-	const share = useShareRoll();
+	const { sendRoll } = useSendRoll();
 
 	const dataManager = useDataManager();
 	const saveOptions = (options: Options) => {
@@ -47,7 +47,7 @@ export const RollMenu = (props: Props) => {
 	const roll = (label: string, die: DieType, sides: number, count: number) => {
 		const dice = Array.from({ length: count }, () => ({ type: die, value: Random.die(sides) }));
 		setDice(dice);
-		share(props.hero, { label: label, dice: dice });
+		sendRoll(props.hero, { kind: 'dice', label: label, dice: dice.map(d => ({ sides: sides, value: d.value })) });
 		setOpen(false);
 	};
 

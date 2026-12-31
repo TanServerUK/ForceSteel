@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CampaignLinkLogic } from '@/logic/campaign-link-logic';
+import { CampaignRoll } from '@/logic/campaign-dice-protocol';
 import { FactoryLogic } from '@/logic/factory-logic';
 
 describe('CampaignLinkLogic', () => {
@@ -10,26 +11,19 @@ describe('CampaignLinkLogic', () => {
 		expect(CampaignLinkLogic.getKey({ ...settings, warehouseToken: '  ' })).toBeNull();
 	});
 
-	test('everyone with the same key gets the same room code, which doesn\'t give the key away', async () => {
-		const code = await CampaignLinkLogic.getRoomCode('secret-key');
-		// SHA-256 of 'forgesteel-campaign:secret-key'
-		expect(code).toBe('d91d92df07630dcfa985fededa210bfc1b9eaececf1c4ba89b4b20ee6e66846f');
-		expect(await CampaignLinkLogic.getRoomCode('  secret-key\n')).toBe(code);
-		expect(await CampaignLinkLogic.getRoomCode('secret-kez')).not.toBe(code);
-		expect(code).not.toContain('secret');
-	});
-
-	test('a hello is taken only if it\'s from the same version, and makes sense', () => {
-		const hello = CampaignLinkLogic.createHello('ann', true);
-		expect(CampaignLinkLogic.checkMessage(hello)).toEqual({ kind: 'hello', version: CampaignLinkLogic.VERSION, clientID: 'ann', reply: true });
-		// Anything else sent with it is dropped
-		expect(CampaignLinkLogic.checkMessage({ ...hello, reply: 'yes', extra: 1 })).toEqual({ ...hello, reply: false });
-		[ null, 'hello', 5, [], {}, { ...hello, kind: 'other' }, { ...hello, version: CampaignLinkLogic.VERSION - 1 }, { ...hello, version: `${CampaignLinkLogic.VERSION}` }, { ...hello, clientID: 7 }, { ...hello, clientID: '' }, { ...hello, clientID: 'x'.repeat(65) } ]
-			.forEach(message => expect(CampaignLinkLogic.checkMessage(message)).toBeNull());
-	});
-
-	test('each device is counted once, however many connections it has, and this one isn\'t', () => {
+	test('each app is counted once, however many connections it has; bridges and this device aren\'t', () => {
+		const app = (id: string) => ({ client: 'app' as const, id: id });
 		expect(CampaignLinkLogic.getOthersCount({}, 'me')).toBe(0);
-		expect(CampaignLinkLogic.getOthersCount({ p1: 'ann', p2: 'bob', p3: 'ann', p4: 'me' }, 'me')).toBe(2);
+		expect(CampaignLinkLogic.getOthersCount({ p1: app('ann'), p2: app('bob'), p3: app('ann'), p4: app('me'), p5: { client: 'bridge', id: 'p5' } }, 'me')).toBe(2);
+	});
+
+	test('someone who connects is sent the latest revision of each recent roll', () => {
+		const roll = (id: string, revision: number) => ({ rollId: id, revision: revision }) as CampaignRoll;
+		let recent = CampaignLinkLogic.addRecentRoll([], roll('a', 0), 0);
+		recent = CampaignLinkLogic.addRecentRoll(recent, roll('b', 0), 10000);
+		recent = CampaignLinkLogic.addRecentRoll(recent, roll('b', 1), 12000);
+		expect(CampaignLinkLogic.getRecentRolls(recent, 15000).map(r => r.roll)).toEqual([ roll('a', 0), roll('b', 1) ]);
+		expect(CampaignLinkLogic.getRecentRolls(recent, 25000).map(r => r.roll)).toEqual([ roll('b', 1) ]);
+		expect(CampaignLinkLogic.getRecentRolls(recent, 60000)).toEqual([]);
 	});
 });

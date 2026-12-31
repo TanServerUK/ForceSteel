@@ -403,8 +403,8 @@ export class DiceScene {
 
 	// Called with the values the dice show, each time they come to rest
 	onSettled: ((values: number[]) => void) | null = null;
-	// If set, the user can click a die to reroll it; called when they do, just before the die is thrown
-	onReroll: (() => void) | null = null;
+	// If set, the user can click a die to reroll it; called when they do, just before the die is thrown, with the values the dice will show
+	onReroll: ((values: number[]) => void) | null = null;
 	// Called as a die lands on the table hard enough for it to be seen, if the throw has effects, with where that is (in client coordinates) and how hard it lands (from 0 to 1)
 	onLand: ((x: number, y: number, strength: number) => void) | null = null;
 
@@ -634,7 +634,7 @@ export class DiceScene {
 		this.setHovered(-1);
 		document.body.style.cursor = '';
 
-		this.onReroll?.();
+		this.onReroll?.(rerolled.tracks.map(t => t.result.value));
 		this.play();
 		return true;
 	};
