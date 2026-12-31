@@ -1,4 +1,5 @@
-import { CampaignMessage } from '@/models/campaign-message';
+import { CampaignMessage, CampaignRoll } from '@/models/campaign-message';
+import { CampaignRollLogic } from '@/logic/campaign-roll-logic';
 import { ConnectionSettings } from '@/models/connection-settings';
 
 // Keeps the room code from being the hash of the key alone
@@ -10,7 +11,7 @@ const MAX_CLIENT_ID_LENGTH = 64;
  */
 export class CampaignLinkLogic {
 	/** Devices only understand others on the same version; change this whenever the messages change */
-	static readonly VERSION = 1;
+	static readonly VERSION = 2;
 
 	/**
 	 * The Warehouse key that everyone in the campaign shares, or null if a Warehouse isn't being used.
@@ -33,6 +34,10 @@ export class CampaignLinkLogic {
 		return { kind: 'hello', version: CampaignLinkLogic.VERSION, clientID: clientID, reply: reply };
 	};
 
+	static createRollMessage = (roll: CampaignRoll): CampaignMessage => {
+		return { kind: 'roll', version: CampaignLinkLogic.VERSION, roll: roll };
+	};
+
 	/**
 	 * Check something another device sent; returns a tidy copy, or null if it should be ignored.
 	 */
@@ -41,7 +46,14 @@ export class CampaignLinkLogic {
 			return null;
 		}
 		const m = message as Record<string, unknown>;
-		if ((m.kind !== 'hello') || (m.version !== CampaignLinkLogic.VERSION)) {
+		if (m.version !== CampaignLinkLogic.VERSION) {
+			return null;
+		}
+		if (m.kind === 'roll') {
+			const roll = CampaignRollLogic.checkRoll(m.roll);
+			return roll ? CampaignLinkLogic.createRollMessage(roll) : null;
+		}
+		if (m.kind !== 'hello') {
 			return null;
 		}
 		if ((typeof m.clientID !== 'string') || (m.clientID.length === 0) || (m.clientID.length > MAX_CLIENT_ID_LENGTH)) {

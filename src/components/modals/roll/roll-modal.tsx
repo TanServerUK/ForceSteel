@@ -83,7 +83,7 @@ export const RollModal = (props: Props) => {
 							}
 							<NumberSpin style={{ width: '150px' }} label='Modifier' value={modifier} onChange={setModifier} />
 						</Flex>
-						<DieRollPanel type='Power Roll' modifiers={[ characteristicBonus, modifier ]} rollState={rollState} creature={props.creature} onRollStateChange={setRollState} />
+						<DieRollPanel type='Power Roll' label={props.characteristics ? `${props.characteristics.join(', ')} Test` : undefined} modifiers={[ characteristicBonus, modifier ]} rollState={rollState} creature={props.creature} onRollStateChange={setRollState} />
 						{
 							rollModifiers.length > 0 ?
 								<div>

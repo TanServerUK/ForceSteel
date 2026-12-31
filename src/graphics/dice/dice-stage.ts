@@ -112,6 +112,9 @@ class DiceStageSingleton {
 		return (this.owner === owner) && !!this.scene && this.scene.reroll(index);
 	};
 
+	// Whether anyone's dice are in the air, or about to be
+	isBusy = () => (this.wanted.size > 0) || (!!this.owner && !!this.scene && this.scene.isRolling());
+
 	// Takes this owner's dice away, if they're still the ones on the stage
 	clear = (owner: object) => {
 		this.wanted.delete(owner);

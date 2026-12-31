@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { CampaignMessage, CampaignRoll } from '@/models/campaign-message';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { CampaignLinkLogic } from '@/logic/campaign-link-logic';
-import { CampaignMessage } from '@/models/campaign-message';
 import { ConnectionSettings } from '@/models/connection-settings';
 import { ReconnectLogic } from '@/logic/reconnect-logic';
 import { TrysteroTransport } from '@/services/player-link/trystero-transport';
@@ -40,6 +40,18 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 	const [ attempt, setAttempt ] = useState(0);
 	// How many fresh connections in a row have found nobody
 	const failuresRef = useRef(0);
+	// Sends to everyone who's connected; null while there's no connection
+	const sendRef = useRef<((message: CampaignMessage) => void) | null>(null);
+	const rollHandlersRef = useRef(new Set<(roll: CampaignRoll) => void>());
+
+	const sendRoll = useCallback((roll: CampaignRoll) => sendRef.current?.(CampaignLinkLogic.createRollMessage(roll)), []);
+	const subscribeRolls = useCallback((handler: (roll: CampaignRoll) => void) => {
+		const handlers = rollHandlersRef.current;
+		handlers.add(handler);
+		return () => {
+			handlers.delete(handler);
+		};
+	}, []);
 
 	useEffect(() => {
 		failuresRef.current = 0;
@@ -87,6 +99,7 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 			}
 			const link = new TrysteroTransport<CampaignMessage>(code, APP_ID, true);
 			transport = link;
+			sendRef.current = message => link.send(message);
 			startedAt = Date.now();
 			link.subscribe((received, from) => {
 				const message = CampaignLinkLogic.checkMessage(received);
@@ -96,6 +109,10 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 				heardAt = Date.now();
 				failuresRef.current = 0;
 				setError(null);
+				if (message.kind === 'roll') {
+					rollHandlersRef.current.forEach(handler => handler(message.roll));
+					return;
+				}
 				if (current[from] !== message.clientID) {
 					updateClients({ ...current, [from]: message.clientID });
 				}
@@ -168,6 +185,7 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 		const onPageHide = () => {
 			transport?.close();
 			transport = null;
+			sendRef.current = null;
 			updateClients({});
 		};
 		// A page that the browser kept, rather than loading it again
@@ -194,6 +212,7 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 			window.removeEventListener('pagehide', onPageHide);
 			window.removeEventListener('pageshow', onPageShow);
 			transport?.close();
+			sendRef.current = null;
 			setClients({});
 		};
 	}, [ key, attempt ]);
@@ -204,7 +223,11 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 		/** How many other devices are connected */
 		others: CampaignLinkLogic.getOthersCount(clients, CLIENT_ID),
 		/** What's wrong with the connection, if anything is */
-		error: error
+		error: error,
+		/** Show a roll to everyone else in the campaign */
+		sendRoll: sendRoll,
+		/** Be told of each roll someone else in the campaign makes; returns a function that stops it */
+		subscribeRolls: subscribeRolls
 	};
 };
 

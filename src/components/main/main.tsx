@@ -5,6 +5,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import { SecondScreenContext, SecondScreenHost, useSecondScreenHost } from '@/hooks/use-second-screen';
 import { SharedFilesContext, useSharedFiles } from '@/hooks/use-shared-files';
 import { Spin, notification } from 'antd';
+import { CampaignDice } from '@/components/panels/campaign-dice/campaign-dice';
 import { ConnectionSettings } from '@/models/connection-settings';
 import { DataService } from '@/services/data-service';
 import { ErrorBoundary } from '@/components/controls/error-boundary/error-boundary';
@@ -159,6 +160,7 @@ export const Main = (props: Props) => {
 									sessionActions={sessionActions}
 									modals={modals}
 								/>
+								<CampaignDice />
 							</CampaignLinkContext>
 						</SharedFilesContext>
 					</SecondScreenContext>

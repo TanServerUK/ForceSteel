@@ -1,6 +1,7 @@
 import { Alert, Button, Drawer, Flex, Segmented, Slider, Statistic } from 'antd';
 import { ReactNode, RefObject, useEffect, useRef, useState } from 'react';
 import { BarChartOutlined } from '@ant-design/icons';
+import { CampaignRollLogic } from '@/logic/campaign-roll-logic';
 import { Collections } from '@/utils/collections';
 import { CreatureLogic } from '@/logic/creature-logic';
 import { DiceThrow } from '@/components/panels/dice-throw/dice-throw';
@@ -14,12 +15,16 @@ import { Monster } from '@/models/monster';
 import { Random } from '@/utils/random';
 import { RollLogic } from '@/logic/roll-logic';
 import { RollState } from '@/enums/roll-state';
+import { Utils } from '@/utils/utils';
+import { useCampaignLinkContext } from '@/hooks/use-campaign-link';
 import { useOptions } from '@/contexts/data-context';
 
 import './die-roll-panel.scss';
 
 interface Props {
 	type: 'Power Roll' | 'Saving Throw';
+	// What it's for (an ability's name, say), to show the rest of the user's campaign; the type of roll if not given
+	label?: string;
 	modifiers: number[];
 	rollState: RollState;
 	creature: Hero | Monster | null;
@@ -36,6 +41,9 @@ export const DieRollPanel = (props: Props) => {
 	const [ dice, setDice ] = useState<DieResult[] | null>(null);
 	const [ rolling, setRolling ] = useState<boolean>(false);
 	const options = useOptions();
+	const campaignLink = useCampaignLinkContext();
+	// Whether what's in the air is a die being rerolled
+	const rerolling = useRef<boolean>(false);
 
 	const roll = () => {
 		const rolls: number[] = [];
@@ -50,6 +58,8 @@ export const DieRollPanel = (props: Props) => {
 		}
 
 		setResults(rolls);
+		rerolling.current = false;
+		shareRoll(rolls, false);
 
 		if (options.show3DDice) {
 			// The result is revealed once the dice come to rest
@@ -68,7 +78,7 @@ export const DieRollPanel = (props: Props) => {
 	});
 
 	// Rerolls one of the dice on the page
-	const rerollRef = useRef<((index: number) => void) | null>(null);
+	const rerollRef = useRef<((index: number) => boolean) | null>(null);
 	// The figures aren't shown while a die is in the air, so the button that rerolled it is gone, and the focus with it:
 	// it goes back to that die's button when the die lands, unless the user has moved on
 	const refocus = useRef<number | null>(null);
@@ -84,10 +94,27 @@ export const DieRollPanel = (props: Props) => {
 		}
 	}, [ rolling ]);
 
+	const rerollDie = (index: number) => {
+		refocus.current = index;
+		if (!rerollRef.current?.(index)) {
+			// The dice have gone from the page (someone else's roll has taken their place, say), so they're all thrown again to show the new one
+			const rolls = results.map((r, n) => (n === index) ? Random.die(10) : r);
+			shareRoll(rolls, true);
+			setDice(rolls.map(r => ({ type: DieType.D10, value: r })));
+			startRolling();
+		}
+	};
+
 	// While dice are in the air there's no result, so the last one stops being shown
 	const startRolling = () => {
 		setRolling(true);
 		props.onRoll?.(null, false);
+	};
+
+	// Called as a die on the page is rerolled: what it will show isn't known until it lands
+	const onReroll = () => {
+		rerolling.current = true;
+		startRolling();
 	};
 
 	// Called after the first throw, and again after each die the user rerolls
@@ -95,6 +122,10 @@ export const DieRollPanel = (props: Props) => {
 		setResults(values);
 		setRolling(false);
 		setTierResult(values, props.rollState);
+		if (rerolling.current) {
+			rerolling.current = false;
+			shareRoll(values, true);
+		}
 	};
 
 	// A critical hit is 19 or 20 on the dice themselves
@@ -122,6 +153,23 @@ export const DieRollPanel = (props: Props) => {
 	const setTierResult = (rolls: number[], rollState: RollState) => {
 		if (props.onRoll) {
 			props.onRoll(getTier(rolls, rollState), isCritical(rolls));
+		}
+	};
+
+	// Shows a hero's roll to the rest of the user's campaign
+	const shareRoll = (rolls: number[], rerolled: boolean) => {
+		const isPowerRoll = props.type === 'Power Roll';
+		const shared = CampaignRollLogic.createRoll(Utils.guid(), props.creature, {
+			label: props.label ?? props.type,
+			dice: rolls.map(r => ({ type: DieType.D10, value: r })),
+			bonuses: [ ...props.modifiers, RollLogic.getBonus(props.rollState, props.type) ],
+			tier: isPowerRoll ? getTier(rolls, props.rollState) as 1 | 2 | 3 : null,
+			critical: isCritical(rolls),
+			rollState: isPowerRoll ? props.rollState : RollState.Standard,
+			rerolled: rerolled
+		});
+		if (shared) {
+			campaignLink?.sendRoll(shared);
 		}
 	};
 
@@ -209,7 +257,7 @@ export const DieRollPanel = (props: Props) => {
 				}
 				{
 					dice ?
-						<DiceThrow dice={dice} onSettled={onDiceSettled} onReroll={startRolling} getFlourish={getFlourish} rerollRef={rerollRef} />
+						<DiceThrow dice={dice} onSettled={onDiceSettled} onReroll={onReroll} getFlourish={getFlourish} rerollRef={rerollRef} />
 						: null
 				}
 				{
@@ -227,10 +275,7 @@ export const DieRollPanel = (props: Props) => {
 												data-for-dice={true}
 												title='Reroll this die'
 												aria-label={`d10: ${r}. Reroll this die`}
-												onClick={() => {
-													refocus.current = n;
-													rerollRef.current?.(n);
-												}}
+												onClick={() => rerollDie(n)}
 											>
 												<Statistic title='d10' value={r} />
 											</button>

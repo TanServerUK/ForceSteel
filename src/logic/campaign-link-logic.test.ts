@@ -24,7 +24,7 @@ describe('CampaignLinkLogic', () => {
 		expect(CampaignLinkLogic.checkMessage(hello)).toEqual({ kind: 'hello', version: CampaignLinkLogic.VERSION, clientID: 'ann', reply: true });
 		// Anything else sent with it is dropped
 		expect(CampaignLinkLogic.checkMessage({ ...hello, reply: 'yes', extra: 1 })).toEqual({ ...hello, reply: false });
-		[ null, 'hello', 5, [], {}, { ...hello, kind: 'other' }, { ...hello, version: 2 }, { ...hello, version: '1' }, { ...hello, clientID: 7 }, { ...hello, clientID: '' }, { ...hello, clientID: 'x'.repeat(65) } ]
+		[ null, 'hello', 5, [], {}, { ...hello, kind: 'other' }, { ...hello, version: CampaignLinkLogic.VERSION - 1 }, { ...hello, version: `${CampaignLinkLogic.VERSION}` }, { ...hello, clientID: 7 }, { ...hello, clientID: '' }, { ...hello, clientID: 'x'.repeat(65) } ]
 			.forEach(message => expect(CampaignLinkLogic.checkMessage(message)).toBeNull());
 	});
 
