@@ -4,6 +4,7 @@ import { ButtonConfig, ButtonGroup, ControlConfig } from '@/components/controls/
 import { ReactNode, useState } from 'react';
 import { getPlayerJoinStatusText, usePlayerJoinContext } from '@/hooks/use-player-join';
 import { useHeroes, useOptions } from '@/contexts/data-context';
+import { CampaignStatus } from '@/components/panels/campaign-status/campaign-status';
 import { ConnectionSettings } from '@/models/connection-settings';
 import { HelpLogic } from '@/logic/help-logic';
 import { Hero } from '@/models/hero';
@@ -171,6 +172,7 @@ export const AppFooter = (props: Props) => {
 						</Tag>
 						: null
 				}
+				<CampaignStatus />
 				<ButtonGroup buttons={actions} />
 			</Space>
 		</div>

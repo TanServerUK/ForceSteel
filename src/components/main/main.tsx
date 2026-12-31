@@ -1,3 +1,4 @@
+import { CampaignLinkContext, useCampaignLink } from '@/hooks/use-campaign-link';
 import { PlayerHostContext, usePlayerHost } from '@/hooks/use-player-host';
 import { PlayerJoinContext, usePlayerConnection } from '@/hooks/use-player-join';
 import { ReactNode, useEffect, useRef, useState } from 'react';
@@ -100,6 +101,10 @@ export const Main = (props: Props) => {
 	});
 	const { connectionSettings, dataService, persistHero, persistSession } = persistence;
 
+	// Everyone using the same Warehouse campaign is connected, wherever in the app they are (but not through a second screen, which is someone's already)
+	const isSecondScreen = [ '/session/second-screen', '/session/player' ].some(path => pathname.startsWith(path));
+	const campaignLink = useCampaignLink(connectionSettings, !isSecondScreen);
+
 	const libraryActions = useLibraryActions({
 		notify,
 		setDrawer,
@@ -142,17 +147,19 @@ export const Main = (props: Props) => {
 				<PlayerJoinContext value={playerConnection}>
 					<SecondScreenContext value={secondScreen}>
 						<SharedFilesContext value={sharedFiles}>
-							<AppRoutes
-								footerParams={footerParams}
-								connectionSettings={connectionSettings}
-								drawer={drawer}
-								setDrawer={setDrawer}
-								persistence={persistence}
-								libraryActions={libraryActions}
-								heroActions={heroActions}
-								sessionActions={sessionActions}
-								modals={modals}
-							/>
+							<CampaignLinkContext value={campaignLink}>
+								<AppRoutes
+									footerParams={footerParams}
+									connectionSettings={connectionSettings}
+									drawer={drawer}
+									setDrawer={setDrawer}
+									persistence={persistence}
+									libraryActions={libraryActions}
+									heroActions={heroActions}
+									sessionActions={sessionActions}
+									modals={modals}
+								/>
+							</CampaignLinkContext>
 						</SharedFilesContext>
 					</SecondScreenContext>
 				</PlayerJoinContext>

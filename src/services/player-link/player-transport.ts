@@ -21,23 +21,23 @@ export interface PlayerTransportEvents {
  * Carries PlayerMessages between the director's app and player views.
  *
  * Swap the implementation to change how messages travel (a local BroadcastChannel, WebRTC, a hosted relay)
- * without touching the code that sends and handles them.
+ * without touching the code that sends and handles them. (It can carry another kind of message instead.)
  */
-export interface PlayerTransport {
+export interface PlayerTransport<TMessage = PlayerMessage> {
 	/**
 	 * Send a message to one device, or to everyone else on this transport.
 	 *
 	 * @param to the ID of the device to send to, or a list of them; everyone if omitted
 	 * @returns a promise that settles once the message has been sent (or failed to send; failures are reported through onError)
 	 */
-	send(message: PlayerMessage, to?: string | string[]): Promise<void>;
+	send(message: TMessage, to?: string | string[]): Promise<void>;
 
 	/**
 	 * Listen for messages from everyone else on this transport.
 	 *
 	 * @returns a function that stops listening
 	 */
-	subscribe(handler: (message: PlayerMessage, from: string) => void): () => void;
+	subscribe(handler: (message: TMessage, from: string) => void): () => void;
 
 	/**
 	 * Listen for devices connecting and disconnecting, and for errors.
