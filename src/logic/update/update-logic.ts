@@ -817,6 +817,10 @@ export class UpdateLogic {
 			options.diceSound = false;
 		}
 
+		if (options.shareDiceRolls === undefined) {
+			options.shareDiceRolls = true;
+		}
+
 		if (options.motion === undefined) {
 			options.motion = 'full';
 		}

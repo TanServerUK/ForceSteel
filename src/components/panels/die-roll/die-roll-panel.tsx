@@ -1,7 +1,6 @@
 import { Alert, Button, Drawer, Flex, Segmented, Slider, Statistic } from 'antd';
 import { ReactNode, RefObject, useEffect, useRef, useState } from 'react';
 import { BarChartOutlined } from '@ant-design/icons';
-import { CampaignRollLogic } from '@/logic/campaign-roll-logic';
 import { Collections } from '@/utils/collections';
 import { CreatureLogic } from '@/logic/creature-logic';
 import { DiceThrow } from '@/components/panels/dice-throw/dice-throw';
@@ -15,9 +14,8 @@ import { Monster } from '@/models/monster';
 import { Random } from '@/utils/random';
 import { RollLogic } from '@/logic/roll-logic';
 import { RollState } from '@/enums/roll-state';
-import { Utils } from '@/utils/utils';
-import { useCampaignLinkContext } from '@/hooks/use-campaign-link';
 import { useOptions } from '@/contexts/data-context';
+import { useShareRoll } from '@/hooks/use-campaign-rolls';
 
 import './die-roll-panel.scss';
 
@@ -41,7 +39,7 @@ export const DieRollPanel = (props: Props) => {
 	const [ dice, setDice ] = useState<DieResult[] | null>(null);
 	const [ rolling, setRolling ] = useState<boolean>(false);
 	const options = useOptions();
-	const campaignLink = useCampaignLinkContext();
+	const share = useShareRoll();
 	// Whether what's in the air is a die being rerolled
 	const rerolling = useRef<boolean>(false);
 
@@ -159,7 +157,7 @@ export const DieRollPanel = (props: Props) => {
 	// Shows a hero's roll to the rest of the user's campaign
 	const shareRoll = (rolls: number[], rerolled: boolean) => {
 		const isPowerRoll = props.type === 'Power Roll';
-		const shared = CampaignRollLogic.createRoll(Utils.guid(), props.creature, {
+		share(props.creature, {
 			label: props.label ?? props.type,
 			dice: rolls.map(r => ({ type: DieType.D10, value: r })),
 			bonuses: [ ...props.modifiers, RollLogic.getBonus(props.rollState, props.type) ],
@@ -168,9 +166,6 @@ export const DieRollPanel = (props: Props) => {
 			rollState: isPowerRoll ? props.rollState : RollState.Standard,
 			rerolled: rerolled
 		});
-		if (shared) {
-			campaignLink?.sendRoll(shared);
-		}
 	};
 
 	// The dice flare for a critical hit, or for a tier 3 result

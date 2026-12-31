@@ -23,6 +23,11 @@ const ORIGIN_TOP = 80;
  * and once they land a card says whose roll it was and what it came to. The pointer goes through both to the page beneath.
  */
 export const CampaignDice = () => {
+	// (Turned off, whatever is being shown goes too, along with anything waiting)
+	return useOptions().shareDiceRolls ? <SharedRolls /> : null;
+};
+
+const SharedRolls = () => {
 	const link = useCampaignLinkContext();
 	const show = useOptions().show3DDice;
 	const [ state, setState ] = useState(CampaignDiceLogic.createState);

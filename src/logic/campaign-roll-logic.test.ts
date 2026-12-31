@@ -27,6 +27,13 @@ describe('CampaignRollLogic', () => {
 		expect(CampaignRollLogic.createRoll('r3', null, data)).toBeNull();
 	});
 
+	test('a plain roll of some dice has no tier, and every die is sent, however many there are', () => {
+		const plain = CampaignRollLogic.createRoll('r1', keth, { label: 'Gain Piety', dice: Array.from({ length: 8 }, () => ({ type: DieType.D3, value: 2 })), bonuses: [ 1 ] });
+		expect(plain).toMatchObject({ total: 17, tier: null, critical: false, rerolled: false });
+		expect(plain!.dice).toHaveLength(8);
+		expect(CampaignRollLogic.checkRoll(plain)).toEqual(plain);
+	});
+
 	test('whatever a hero or ability is called, their roll can be shared', () => {
 		[ '', '  ', 'x'.repeat(500), `${'x'.repeat(99)} y` ].forEach(name => {
 			const named = CampaignRollLogic.createRoll('r1', { ...keth, name: name }, { ...data, label: name });

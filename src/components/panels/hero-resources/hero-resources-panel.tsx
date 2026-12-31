@@ -1,5 +1,6 @@
 import { Alert, Button, Drawer, Flex, Progress, Space } from 'antd';
 import { HERO_TOKEN_SPENDS, HeroTokenLogic } from '@/logic/hero-token-logic';
+import { useRef, useState } from 'react';
 import { ArrowUpOutlined } from '@ant-design/icons';
 import { Characteristic } from '@/enums/characteristic';
 import { Collections } from '@/utils/collections';
@@ -25,7 +26,7 @@ import { Sourcebook } from '@/models/sourcebook';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { Utils } from '@/utils/utils';
 import { useOptions } from '@/contexts/data-context';
-import { useState } from 'react';
+import { useShareRoll } from '@/hooks/use-campaign-rolls';
 
 import './hero-resources-panel.scss';
 
@@ -61,11 +62,23 @@ export const HeroResourcesPanel = (props: Props) => {
 	const [ showLevelUp, setShowLevelUp ] = useState<boolean>(false);
 	const [ showRetainers, setShowRetainers ] = useState<boolean>(false);
 	const options = useOptions();
+	const share = useShareRoll();
+	// Whether what's in the air is a die being rerolled
+	const rerolling = useRef<boolean>(false);
 
 	const openExpression = (exp: Expression) => {
 		setDice(null);
 		setRolling(false);
+		rerolling.current = false;
 		setExpression(exp);
+	};
+
+	// Shows a roll to the rest of the user's campaign
+	const shareExpression = (exp: Expression, rolls: number[], rerolled: boolean) => {
+		const type = RollLogic.getDieType(exp.sides);
+		if (type) {
+			share(hero, { label: `Gain ${exp.resourceName || 'Heroic Resource'}`, dice: rolls.map(r => ({ type: type, value: r })), bonuses: [ exp.constant ], rerolled: rerolled });
+		}
 	};
 
 	const rollExpression = (exp: Expression) => {
@@ -77,6 +90,8 @@ export const HeroResourcesPanel = (props: Props) => {
 		const copy = Utils.copy(exp);
 		copy.result = Collections.sum(rolls, r => r) + copy.constant;
 		setExpression(copy);
+		rerolling.current = false;
+		shareExpression(exp, rolls, false);
 
 		const type = RollLogic.getDieType(exp.sides);
 		if (options.show3DDice && type) {
@@ -97,6 +112,10 @@ export const HeroResourcesPanel = (props: Props) => {
 			const copy = Utils.copy(expression);
 			copy.result = Collections.sum(values, v => v) + copy.constant;
 			setExpression(copy);
+			if (rerolling.current) {
+				rerolling.current = false;
+				shareExpression(expression, values, true);
+			}
 		}
 	};
 
@@ -318,7 +337,7 @@ export const HeroResourcesPanel = (props: Props) => {
 									</div>
 									{
 										dice ?
-											<DiceThrow dice={dice} onSettled={onDiceSettled} onReroll={() => setRolling(true)} />
+											<DiceThrow dice={dice} onSettled={onDiceSettled} onReroll={() => { rerolling.current = true; setRolling(true); }} />
 											: null
 									}
 									<Button

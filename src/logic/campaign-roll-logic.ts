@@ -12,6 +12,9 @@ const MAX_DICE = 20;
 const MAX_BONUSES = 10;
 const MAX_NUMBER = 1000;
 
+/** What there is to say about a plain roll of some dice; an ability's or a test's also has a tier, for example */
+export type CampaignRollOptions = Pick<CampaignRoll, 'label' | 'dice'> & Partial<Pick<CampaignRoll, 'bonuses' | 'tier' | 'critical' | 'rollState' | 'rerolled'>>;
+
 /**
  * The rolls that devices using the same Warehouse campaign share, as plain functions.
  */
@@ -19,19 +22,23 @@ export class CampaignRollLogic {
 	/**
 	 * A roll to share with the campaign; null if it isn't to be shared, which is any that isn't a hero's.
 	 */
-	static createRoll = (id: string, creature: Hero | Monster | null, data: Omit<CampaignRoll, 'id' | 'hero' | 'total'>): CampaignRoll | null => {
+	static createRoll = (id: string, creature: Hero | Monster | null, data: CampaignRollOptions): CampaignRoll | null => {
 		if (!creature || CreatureLogic.isMonster(creature)) {
 			return null;
 		}
 
-		const bonuses = data.bonuses.filter(b => b !== 0);
+		const bonuses = (data.bonuses ?? []).filter(b => b !== 0);
 		return {
-			...data,
 			id: id,
 			hero: CampaignRollLogic.tidyText(creature.name) || 'Unnamed Hero',
 			label: CampaignRollLogic.tidyText(data.label) || 'Roll',
+			dice: data.dice,
 			bonuses: bonuses,
-			total: CampaignRollLogic.getTotal(data.dice.map(d => d.value), bonuses)
+			total: CampaignRollLogic.getTotal(data.dice.map(d => d.value), bonuses),
+			tier: data.tier ?? null,
+			critical: data.critical ?? false,
+			rollState: data.rollState ?? RollState.Standard,
+			rerolled: data.rerolled ?? false
 		};
 	};
 

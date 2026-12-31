@@ -36,6 +36,16 @@ describe('updateOptions', () => {
 
 		expect(options.diceSound).toBe(false);
 	});
+
+	it('shares dice rolls in existing options, unless that has been turned off', () => {
+		const options = {} as Options;
+		UpdateLogic.updateOptions(options);
+		expect(options.shareDiceRolls).toBe(true);
+
+		options.shareDiceRolls = false;
+		UpdateLogic.updateOptions(options);
+		expect(options.shareDiceRolls).toBe(false);
+	});
 });
 
 describe('updateSourcebook', () => {

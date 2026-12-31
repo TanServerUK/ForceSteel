@@ -93,7 +93,7 @@ export const AppFooter = (props: Props) => {
 		: more;
 	// A bare roll, from anywhere: the dice are the only result, so it's only there with 3D dice on
 	if (options.show3DDice) {
-		actions.unshift({ type: 'control', control: <RollMenu key='roll' compact={isSmall} /> });
+		actions.unshift({ type: 'control', control: <RollMenu key='roll' compact={isSmall} hero={props.hero} /> });
 	}
 
 	return (

@@ -13,6 +13,8 @@ export interface Options {
 	diceMarkingsColor: string | null;
 	// Whether the 3D dice can be heard
 	diceSound: boolean;
+	// Whether heroes' rolls are shown to the rest of the user's Warehouse campaign, and theirs shown here
+	shareDiceRolls: boolean;
 	// How a signature ability's card is picked out from the rest
 	signatureDisplay: 'none' | 'gold edge' | 'gilt' | 'foil';
 	// How much moves when something changes: nothing, just what shows where things went, or that plus the flourishes

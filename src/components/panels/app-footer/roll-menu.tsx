@@ -6,11 +6,13 @@ import { DiceType } from '@/components/controls/dice-type/dice-type';
 import { DieResult } from '@/models/die-result';
 import { DieType } from '@/enums/die-type';
 import { Expander } from '@/components/controls/expander/expander';
+import { Hero } from '@/models/hero';
 import { Options } from '@/models/options';
 import { Random } from '@/utils/random';
 import { ThunderboltOutlined } from '@ant-design/icons';
 import { Toggle } from '@/components/controls/toggle/toggle';
 import { Utils } from '@/utils/utils';
+import { useShareRoll } from '@/hooks/use-campaign-rolls';
 import { useState } from 'react';
 
 const rolls: { label: string, die: DieType, sides: number, count: number }[] = [
@@ -22,6 +24,8 @@ const rolls: { label: string, die: DieType, sides: number, count: number }[] = [
 
 interface Props {
 	compact: boolean;
+	// The hero on screen, if there is one: the roll is then theirs, and the rest of the user's campaign sees it
+	hero: Hero | null;
 }
 
 /**
@@ -33,14 +37,17 @@ export const RollMenu = (props: Props) => {
 	const [ dice, setDice ] = useState<DieResult[] | null>(null);
 	// (Not a copy: the footer is always there, and the settings can be changed elsewhere)
 	const options = useOptions();
+	const share = useShareRoll();
 
 	const dataManager = useDataManager();
 	const saveOptions = (options: Options) => {
 		dataManager.saveOptions(options);
 	};
 
-	const roll = (die: DieType, sides: number, count: number) => {
-		setDice(Array.from({ length: count }, () => ({ type: die, value: Random.die(sides) })));
+	const roll = (label: string, die: DieType, sides: number, count: number) => {
+		const dice = Array.from({ length: count }, () => ({ type: die, value: Random.die(sides) }));
+		setDice(dice);
+		share(props.hero, { label: label, dice: dice });
 		setOpen(false);
 	};
 
@@ -84,7 +91,7 @@ export const RollMenu = (props: Props) => {
 				content={
 					<Space orientation='vertical' style={{ width: '100%' }}>
 						<Space>
-							{rolls.map(r => <Button key={r.label} data-for-dice={true} onClick={() => roll(r.die, r.sides, r.count)}>{r.label}</Button>)}
+							{rolls.map(r => <Button key={r.label} data-for-dice={true} onClick={() => roll(r.label, r.die, r.sides, r.count)}>{r.label}</Button>)}
 						</Space>
 						<Expander title='Settings'>
 							<DiceType value={options.diceStyle} markings={options.diceMarkingsColor} onChange={setDiceType} />
