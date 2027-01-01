@@ -10,7 +10,7 @@ const RELAY_ONLY_KEY = 'forgesteel-relay-only';
 /**
  * A PlayerTransport between devices, using peer-to-peer WebRTC connections (Trystero).
  *
- * Devices find each other through public Nostr relays, using the room code;
+ * Devices find each other through Nostr relays (the signalling servers), using the room code;
  * after that, messages go directly between devices. Where a network blocks direct connections (such as most mobile data),
  * they go through the relay (TURN) server, if one is set up (see Config.getRelayServer); without one, those devices can't connect.
  */
@@ -25,8 +25,10 @@ export class TrysteroTransport<TMessage extends { kind: string } | { type: strin
 	 * (Trystero otherwise keeps the same peer ID until the page reloads. The relays repeat the last minute's messages to it when it joins,
 	 * so it answers connection details from last time, and the real ones are ignored until those time out.)
 	 * It applies to everything with this app ID, so it's not for one that has another connection open
+	 * @param signallingUrls the Nostr relays to find other devices through; without this, Trystero picks from its own.
+	 * (Nothing to do with the relay (TURN) server, which is for after they've found each other)
 	 */
-	constructor(code: string, appID = APP_ID, freshIdentity = false) {
+	constructor(code: string, appID = APP_ID, freshIdentity = false, signallingUrls?: string[]) {
 		if (freshIdentity) {
 			// (The new identity is used from here on; only tidying up the old one takes time)
 			clearUserIdentity(appID).catch(err => console.error(err));
@@ -39,7 +41,8 @@ export class TrysteroTransport<TMessage extends { kind: string } | { type: strin
 			appId: appID,
 			password: code,
 			turnConfig: relay ? [ relay ] : undefined,
-			rtcConfig: relayOnly ? { iceTransportPolicy: 'relay' } : undefined
+			rtcConfig: relayOnly ? { iceTransportPolicy: 'relay' } : undefined,
+			...(signallingUrls ? { relayConfig: { urls: signallingUrls } } : {})
 		}, code);
 		this.action = this.room.makeAction<string>('message');
 		this.room.onError(error => this.reportError(error.code, error.message));

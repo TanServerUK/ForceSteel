@@ -14,14 +14,14 @@ Everyone using the same Warehouse key is in the same room, and every roll made f
 | Room ID | the room code |
 | Password | the room code again |
 | Action name | `message` |
-| Relays | Trystero's own. It picks them by app ID, so everyone with the same version and app ID uses the same ones. Don't set `relayConfig` on one side only |
+| Relays | `relayConfig: { urls: CAMPAIGN_DICE_RELAYS }`. Every app in the room must use this same list, so if it changes, change it in all of them. Without `relayConfig`, Trystero picks its own, which might not include any of these |
 
 ```ts
-import { CAMPAIGN_DICE_APP_ID, CampaignMessage, checkCampaignMessage, getCampaignRoomCode } from './campaign-dice-protocol';
+import { CAMPAIGN_DICE_APP_ID, CAMPAIGN_DICE_RELAYS, CampaignMessage, checkCampaignMessage, getCampaignRoomCode } from './campaign-dice-protocol';
 import { joinRoom } from 'trystero';
 
 const code = await getCampaignRoomCode(warehouseKey);
-const room = joinRoom({ appId: CAMPAIGN_DICE_APP_ID, password: code }, code);
+const room = joinRoom({ appId: CAMPAIGN_DICE_APP_ID, password: code, relayConfig: { urls: CAMPAIGN_DICE_RELAYS } }, code);
 const action = room.makeAction<string>('message');
 
 const hello: CampaignMessage = { v: 1, type: 'hello', client: 'bridge' };

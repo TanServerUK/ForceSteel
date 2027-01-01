@@ -1,4 +1,4 @@
-import { CAMPAIGN_DICE_APP_ID, CAMPAIGN_DICE_VERSION, CampaignHello, CampaignMessage, CampaignRoll, checkCampaignMessage, getCampaignRoomCode } from '@/logic/campaign-dice-protocol';
+import { CAMPAIGN_DICE_APP_ID, CAMPAIGN_DICE_RELAYS, CAMPAIGN_DICE_VERSION, CampaignHello, CampaignMessage, CampaignRoll, checkCampaignMessage, getCampaignRoomCode } from '@/logic/campaign-dice-protocol';
 import { CampaignClient, CampaignLinkLogic, SentRoll } from '@/logic/campaign-link-logic';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ConnectionSettings } from '@/models/connection-settings';
@@ -114,7 +114,7 @@ export const useCampaignLink = (settings: ConnectionSettings, active: boolean) =
 			if (closed) {
 				return;
 			}
-			const link = new TrysteroTransport<CampaignMessage>(code, CAMPAIGN_DICE_APP_ID, true);
+			const link = new TrysteroTransport<CampaignMessage>(code, CAMPAIGN_DICE_APP_ID, true, CAMPAIGN_DICE_RELAYS);
 			transport = link;
 			sendRef.current = message => link.send(message);
 			startedAt = Date.now();

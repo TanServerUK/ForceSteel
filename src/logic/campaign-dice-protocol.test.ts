@@ -1,5 +1,7 @@
-import { CAMPAIGN_DICE_VERSION, CampaignHello, CampaignRoll, checkCampaignMessage, getCampaignRoomCode } from '@/logic/campaign-dice-protocol';
+import { CAMPAIGN_DICE_RELAYS, CAMPAIGN_DICE_VERSION, CampaignHello, CampaignRoll, checkCampaignMessage, getCampaignRoomCode } from '@/logic/campaign-dice-protocol';
 import { describe, expect, test } from 'vitest';
+import protocol from '@/logic/campaign-dice-protocol.md?raw';
+import trystero from '../../node_modules/trystero/package.json';
 
 const roll: CampaignRoll = {
 	v: 1,
@@ -18,6 +20,27 @@ const roll: CampaignRoll = {
 	outcome: null,
 	rerolled: false
 };
+
+describe('CAMPAIGN_DICE_RELAYS', () => {
+	test('there are five different secure addresses, ours first', () => {
+		expect(CAMPAIGN_DICE_RELAYS).toHaveLength(5);
+		expect(new Set(CAMPAIGN_DICE_RELAYS).size).toBe(5);
+		CAMPAIGN_DICE_RELAYS.forEach(url => expect(url).toMatch(/^wss:\/\/[a-z0-9.-]+$/));
+		expect(CAMPAIGN_DICE_RELAYS[0]).toBe('wss://relay.tanserver.uk');
+	});
+});
+
+describe('Trystero', () => {
+	// The Owlbear bridge is in another repo and pins its own copy; the daily upstream sync runs this before it pushes
+	test('the installed version is the one that campaign-dice-protocol.md names', () => {
+		const documented = protocol.match(/\| Library \|.*\*\*(\d+\.\d+\.\d+)\*\*/)?.[1];
+		expect(trystero.version, [
+			`Trystero ${trystero.version} is installed, but campaign-dice-protocol.md says ${documented}.`,
+			'Different versions might not connect to each other, so the Owlbear bridge could stop getting rolls.',
+			`Check that campaign dice work with ${trystero.version}, then change the version in campaign-dice-protocol.md and in the bridge (forgesteel-obr-bridge) together.`
+		].join(' ')).toBe(documented);
+	});
+});
 
 describe('getCampaignRoomCode', () => {
 	test('everyone with the same key gets the same room, which doesn\'t give the key away', async () => {
