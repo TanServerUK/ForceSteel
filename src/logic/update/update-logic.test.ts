@@ -36,6 +36,21 @@ describe('updateOptions', () => {
 
 		expect(options.diceSound).toBe(false);
 	});
+
+	it('shows other players\' rolls in existing options, unless sharing rolls has been turned off', () => {
+		const update = (options: object) => {
+			UpdateLogic.updateOptions(options as Options);
+			return options;
+		};
+
+		expect(update({})).toHaveProperty('showCampaignRolls', true);
+		expect(update({ shareDiceRolls: true })).toHaveProperty('showCampaignRolls', true);
+		const off = update({ shareDiceRolls: false });
+		expect(off).toHaveProperty('showCampaignRolls', false);
+		expect(off).not.toHaveProperty('shareDiceRolls');
+		expect(update(off)).toHaveProperty('showCampaignRolls', false);
+		expect(update({ shareDiceRolls: false, showCampaignRolls: true })).toHaveProperty('showCampaignRolls', true);
+	});
 });
 
 describe('updateSourcebook', () => {

@@ -25,6 +25,7 @@ import { Sourcebook } from '@/models/sourcebook';
 import { SourcebookLogic } from '@/logic/sourcebook-logic';
 import { Utils } from '@/utils/utils';
 import { useOptions } from '@/contexts/data-context';
+import { useSendRoll } from '@/hooks/use-campaign-rolls';
 import { useState } from 'react';
 
 import './hero-resources-panel.scss';
@@ -61,11 +62,17 @@ export const HeroResourcesPanel = (props: Props) => {
 	const [ showLevelUp, setShowLevelUp ] = useState<boolean>(false);
 	const [ showRetainers, setShowRetainers ] = useState<boolean>(false);
 	const options = useOptions();
+	const { sendRoll } = useSendRoll();
 
 	const openExpression = (exp: Expression) => {
 		setDice(null);
 		setRolling(false);
 		setExpression(exp);
+	};
+
+	// Sends a roll to the rest of the user's campaign
+	const sendExpression = (exp: Expression, rolls: number[], rerolled: boolean) => {
+		sendRoll(hero, { kind: 'expression', label: `Gain ${exp.resourceName || 'Heroic Resource'}`, dice: rolls.map(r => ({ sides: exp.sides, value: r })), modifier: exp.constant, rerolled: rerolled });
 	};
 
 	const rollExpression = (exp: Expression) => {
@@ -77,6 +84,7 @@ export const HeroResourcesPanel = (props: Props) => {
 		const copy = Utils.copy(exp);
 		copy.result = Collections.sum(rolls, r => r) + copy.constant;
 		setExpression(copy);
+		sendExpression(exp, rolls, false);
 
 		const type = RollLogic.getDieType(exp.sides);
 		if (options.show3DDice && type) {
@@ -318,7 +326,7 @@ export const HeroResourcesPanel = (props: Props) => {
 									</div>
 									{
 										dice ?
-											<DiceThrow dice={dice} onSettled={onDiceSettled} onReroll={() => setRolling(true)} />
+											<DiceThrow dice={dice} onSettled={onDiceSettled} onReroll={values => { setRolling(true); sendExpression(expression, values, true); }} />
 											: null
 									}
 									<Button

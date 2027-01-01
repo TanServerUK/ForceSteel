@@ -817,6 +817,12 @@ export class UpdateLogic {
 			options.diceSound = false;
 		}
 
+		if (options.showCampaignRolls === undefined) {
+			// There used to be one option for both sending and showing rolls
+			options.showCampaignRolls = removed.shareDiceRolls !== false;
+		}
+		delete removed.shareDiceRolls;
+
 		if (options.motion === undefined) {
 			options.motion = 'full';
 		}

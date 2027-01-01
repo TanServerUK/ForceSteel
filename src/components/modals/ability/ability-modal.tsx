@@ -328,6 +328,7 @@ export const AbilityModal = (props: Props) => {
 							rollSection && !props.roll ?
 								<DieRollPanel
 									type='Power Roll'
+									label={customization?.name || props.ability.name}
 									modifiers={[
 										(rollSection.roll.characteristic.length > 0) ?
 											Math.max(...rollSection.roll.characteristic.map(getCharacteristic))

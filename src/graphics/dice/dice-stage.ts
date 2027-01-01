@@ -21,8 +21,8 @@ export interface StageArea {
 export interface ThrowCallbacks {
 	// Called with the values the dice show once they have come to rest (or straight away, if they can't be shown); and again after each reroll
 	onSettled: (values: number[]) => void;
-	// If given, the user can click a die to reroll it; called when they do, just before the die is thrown
-	onReroll?: () => void;
+	// If given, the user can click a die to reroll it; called when they do, just before the die is thrown, with the values the dice will show
+	onReroll?: (values: number[]) => void;
 	// Whether what the dice came to is worth marking: they flare for a top result ('high') or a critical hit ('crit')
 	getFlourish?: (values: number[]) => DiceFlourish | null;
 }
@@ -112,6 +112,9 @@ class DiceStageSingleton {
 		return (this.owner === owner) && !!this.scene && this.scene.reroll(index);
 	};
 
+	// Whether anyone's dice are in the air, or about to be
+	isBusy = () => (this.wanted.size > 0) || (!!this.owner && !!this.scene && this.scene.isRolling());
+
 	// Takes this owner's dice away, if they're still the ones on the stage
 	clear = (owner: object) => {
 		this.wanted.delete(owner);
@@ -149,8 +152,8 @@ class DiceStageSingleton {
 		}
 	};
 
-	private onReroll = () => {
-		this.callbacks?.onReroll?.();
+	private onReroll = (values: number[]) => {
+		this.callbacks?.onReroll?.(values);
 	};
 
 	private getScene = () => {

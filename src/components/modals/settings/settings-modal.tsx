@@ -3,6 +3,7 @@ import { DiceColor, DiceMarkingsColor } from '@/components/controls/dice-color/d
 import { FlagFilled, FlagOutlined, MoonOutlined, SettingOutlined, SunOutlined } from '@ant-design/icons';
 import { useDataManager, useHeroes, useOptions } from '@/contexts/data-context';
 import { AbilityData } from '@/data/ability-data';
+import { CampaignLinkLogic } from '@/logic/campaign-link-logic';
 import { Collections } from '@/utils/collections';
 import { ConnectionSettings } from '@/models/connection-settings';
 import { ConnectionSettingsPanel } from '@/components/panels/connection-settings/connection-settings-panel';
@@ -112,6 +113,13 @@ export const SettingsModal = (props: Props) => {
 			saveOptions(copy);
 		};
 
+		const setShowCampaignRolls = (value: boolean) => {
+			const copy = Utils.copy(options);
+			copy.showCampaignRolls = value;
+			setOptions(copy);
+			saveOptions(copy);
+		};
+
 		const setMotion = (value: 'off' | 'subtle' | 'full') => {
 			const copy = Utils.copy(options);
 			copy.motion = value;
@@ -144,6 +152,14 @@ export const SettingsModal = (props: Props) => {
 					{options.show3DDice ? <DiceColor value={options.diceColor} onChange={setDiceColor} /> : null}
 					{options.show3DDice ? <DiceMarkingsColor style={options.diceStyle} value={options.diceMarkingsColor} onChange={setDiceMarkingsColor} /> : null}
 					{options.show3DDice ? <Toggle label='Dice sounds' value={options.diceSound} onChange={setDiceSound} /> : null}
+					{
+						CampaignLinkLogic.getKey(connectionSettings) ?
+							<div>
+								<Toggle label={'Show other players\' dice rolls'} value={options.showCampaignRolls} onChange={setShowCampaignRolls} />
+								<div className='ds-text dimmed-text small-text' style={{ padding: '0 10px' }}>Your own hero rolls are always shared with your campaign.</div>
+							</div>
+							: null
+					}
 					<LabelControl
 						label='Motion'
 						control={

@@ -1,9 +1,11 @@
+import { CampaignLinkContext, useCampaignLink } from '@/hooks/use-campaign-link';
 import { PlayerHostContext, usePlayerHost } from '@/hooks/use-player-host';
 import { PlayerJoinContext, usePlayerConnection } from '@/hooks/use-player-join';
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { SecondScreenContext, SecondScreenHost, useSecondScreenHost } from '@/hooks/use-second-screen';
 import { SharedFilesContext, useSharedFiles } from '@/hooks/use-shared-files';
 import { Spin, notification } from 'antd';
+import { CampaignDice } from '@/components/panels/campaign-dice/campaign-dice';
 import { ConnectionSettings } from '@/models/connection-settings';
 import { DataService } from '@/services/data-service';
 import { ErrorBoundary } from '@/components/controls/error-boundary/error-boundary';
@@ -100,6 +102,10 @@ export const Main = (props: Props) => {
 	});
 	const { connectionSettings, dataService, persistHero, persistSession } = persistence;
 
+	// Everyone using the same Warehouse campaign is connected, wherever in the app they are (but not through a second screen, which is someone's already)
+	const isSecondScreen = [ '/session/second-screen', '/session/player' ].some(path => pathname.startsWith(path));
+	const campaignLink = useCampaignLink(connectionSettings, !isSecondScreen);
+
 	const libraryActions = useLibraryActions({
 		notify,
 		setDrawer,
@@ -142,17 +148,20 @@ export const Main = (props: Props) => {
 				<PlayerJoinContext value={playerConnection}>
 					<SecondScreenContext value={secondScreen}>
 						<SharedFilesContext value={sharedFiles}>
-							<AppRoutes
-								footerParams={footerParams}
-								connectionSettings={connectionSettings}
-								drawer={drawer}
-								setDrawer={setDrawer}
-								persistence={persistence}
-								libraryActions={libraryActions}
-								heroActions={heroActions}
-								sessionActions={sessionActions}
-								modals={modals}
-							/>
+							<CampaignLinkContext value={campaignLink}>
+								<AppRoutes
+									footerParams={footerParams}
+									connectionSettings={connectionSettings}
+									drawer={drawer}
+									setDrawer={setDrawer}
+									persistence={persistence}
+									libraryActions={libraryActions}
+									heroActions={heroActions}
+									sessionActions={sessionActions}
+									modals={modals}
+								/>
+								<CampaignDice />
+							</CampaignLinkContext>
 						</SharedFilesContext>
 					</SecondScreenContext>
 				</PlayerJoinContext>

@@ -1252,6 +1252,7 @@ export class FactoryLogic {
 			diceColor: '#1c1c1e',
 			diceMarkingsColor: null,
 			diceSound: false,
+			showCampaignRolls: true,
 			signatureDisplay: 'gold edge',
 			motion: 'full',
 			// Hero

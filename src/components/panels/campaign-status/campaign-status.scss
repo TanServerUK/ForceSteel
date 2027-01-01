@@ -1,0 +1,18 @@
+.campaign-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 12px;
+	white-space: nowrap;
+
+	.campaign-status-warning {
+		color: rgb(217, 54, 62);
+	}
+
+	// The footer's buttons need most of the width, so on anything but a wide window it's only the number
+	@media only screen and (max-width: 1400px) {
+		.campaign-status-words {
+			display: none;
+		}
+	}
+}

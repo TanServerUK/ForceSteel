@@ -11,13 +11,16 @@ interface Props {
 	// Called with the values the dice show once they have come to rest (or straight away, if they can't be shown);
 	// and again after each reroll
 	onSettled: (values: number[]) => void;
-	// If given, the user can click a die to reroll it; called when they do, just before the die is thrown
-	onReroll?: () => void;
+	// If given, the user can click a die to reroll it; called when they do, just before the die is thrown, with the values the dice will show
+	onReroll?: (values: number[]) => void;
 	// Whether what the dice came to is worth marking: they flare for a top result ('high') or a critical hit ('crit')
 	getFlourish?: (values: number[]) => 'high' | 'crit' | null;
 	// If given, it's set to a function that rerolls one of the dice (by its place in `dice`), as a click on the die does:
 	// for a control that does the same for someone not using a pointer. Anything that calls it should carry `data-for-dice`, so that pressing it doesn't clear the dice away
-	rerollRef?: RefObject<((index: number) => void) | null>;
+	// It returns false if the die can't be rerolled, as the dice aren't on the page any more
+	rerollRef?: RefObject<((index: number) => boolean) | null>;
+	// Where on the screen the dice are thrown from, if it isn't what this user just pressed (as it isn't when someone else rolled them)
+	origin?: { x: number, y: number };
 }
 
 // Where the pointer last pressed, and when: dice are thrown from there, as that's what was pressed to throw them
@@ -88,6 +91,7 @@ export const DiceThrow = (props: Props) => {
 	const onSettledRef = useRef(props.onSettled);
 	const onRerollRef = useRef(props.onReroll);
 	const getFlourishRef = useRef(props.getFlourish);
+	const originRef = useRef(props.origin);
 	// What the stage knows these dice by
 	const [ owner ] = useState(() => ({}));
 
@@ -95,6 +99,7 @@ export const DiceThrow = (props: Props) => {
 		onSettledRef.current = props.onSettled;
 		onRerollRef.current = props.onReroll;
 		getFlourishRef.current = props.getFlourish;
+		originRef.current = props.origin;
 		lookRef.current = options.diceStyle;
 		colorRef.current = color;
 		markingsRef.current = options.diceMarkingsColor;
@@ -106,7 +111,7 @@ export const DiceThrow = (props: Props) => {
 	useEffect(() => {
 		DiceStage.update(owner, {
 			onSettled: values => onSettledRef.current(values),
-			onReroll: canReroll ? () => onRerollRef.current?.() : undefined,
+			onReroll: canReroll ? values => onRerollRef.current?.(values) : undefined,
 			getFlourish: canFlourish ? values => getFlourishRef.current ? getFlourishRef.current(values) : null : undefined
 		});
 	}, [ owner, canReroll, canFlourish ]);
@@ -142,14 +147,14 @@ export const DiceThrow = (props: Props) => {
 			.throw(owner, {
 				dice: dice,
 				area: getArea(anchorRef.current),
-				from: getFrom(),
+				from: originRef.current ?? getFrom(),
 				animate: getMotion() !== 'off',
 				look: lookRef.current,
 				color: colorRef.current,
 				markings: markingsRef.current,
 				sound: soundRef.current,
 				onSettled: values => onSettledRef.current(values),
-				onReroll: onRerollRef.current ? () => onRerollRef.current?.() : undefined,
+				onReroll: onRerollRef.current ? values => onRerollRef.current?.(values) : undefined,
 				getFlourish: getFlourishRef.current ? values => getFlourishRef.current ? getFlourishRef.current(values) : null : undefined
 			})
 			.catch((err: unknown) => {
