@@ -58,14 +58,86 @@ When it's time to play, the Session screen runs what you built in the Library. T
 
 ## About this fork
 
-This is a self-hosted fork of [andyaiken/forgesteel](https://github.com/andyaiken/forgesteel). `main` is merged from upstream automatically every day; `dev` is where fork-specific work lands before it's merged into `main`. On top of upstream, this fork adds:
+This is a self-hosted fork of [andyaiken/forgesteel](https://github.com/andyaiken/forgesteel), for a group that plays from its own Forge Steel Warehouse. It has everything in the original, plus the changes below.
 
-- **GM Dashboard** - a read-only page listing every active hero's portrait, health gauge, stamina/recoveries/temporary stamina, heroic resource, surges, and current conditions at a glance. It refreshes itself on an interval and whenever the tab regains focus, so a Director doesn't need to hard-refresh to see changes made elsewhere (e.g. by players connected to the same Warehouse).
-- **Saved Warehouse connection profiles** - save a connected Warehouse host and token as a named "campaign" from Connection Settings, then switch between saved campaigns instead of re-entering credentials.
-- **Recolored vitals** - stamina, temporary stamina, heroic resource, and surges controls each get their own distinct color, and the stamina ring gets a hashed texture while winded.
-- **Hero portrait above the sidebar's Stamina/Recoveries gauge.**
-- **Fix:** a hero's current heroic resource value (and any toggle feature's on/off state) now survives an app reload. Previously, reloading rebuilt a hero's class from the sourcebook template - picking up content updates correctly, but also silently resetting the heroic resource back to its template default every time.
-- A few extra derived fields (max stamina, max recoveries, current heroic resource) are included alongside the full hero record when saving to Warehouse, for other tools that read hero data without wanting to recompute those themselves.
+### Shared dice
+
+Everyone using the same Warehouse key sees each other's hero rolls as they're made: the 3D dice are thrown on every screen, then a card says who rolled, what for, and what it came to.
+
+<p>
+  <img src="./docs/screenshots/shared-dice.png" alt="Another player's roll landing on the hero sheet, with a card naming the hero and the result" width="98%" />
+</p>
+
+- It covers ability rolls, tests, saving throws, heroic resource and surge gains, and dice rolled from the footer with a hero open. Monster rolls are never shared.
+- There's no session to start and no code to enter. The footer shows how many others are connected.
+- Each person sees the dice in their own style. **Settings > Show other players' dice rolls** hides other people's; your own are always sent.
+- It works with a manually connected Warehouse, not the Patreon one.
+
+Rolls go directly between devices, encrypted, and aren't stored anywhere. Devices find each other through a fixed list of relays, which only see encrypted connection details. (The first relay only accepts this group's own sites; the other four are public.) Some networks (most mobile data, for example) block direct connections, and need a TURN server: see [Hosting it yourself](#hosting-it-yourself).
+
+### GM Dashboard
+
+A page showing every active hero at a glance: stamina, temporary stamina, recoveries, heroic resource, surges and conditions.
+
+<p>
+  <img src="./docs/screenshots/gm-dashboard.png" alt="The GM Dashboard, with a tile for each of three heroes" width="75%" />
+</p>
+
+It updates every 20 seconds, and whenever you come back to the tab, so changes that players save to the Warehouse appear without a reload. Click a tile to open that hero.
+
+### Heroes
+
+- **Drag to reorder** - drag heroes into any order in the hero list (press and hold on a touch screen). The dashboard uses the same order.
+- **Portrait** - the hero's picture is shown in the sidebar beside their sheet.
+- **Colors** - each characteristic has its own colored line, and heroic resources and surges have their own colors in the resources panel and on the dashboard.
+
+### Warehouse
+
+- **Saved campaigns** - save a Warehouse connection under a name, then switch between campaigns without entering the details again. It also shows which account you're connected as.
+- **Extra fields for other tools** - each saved hero includes their maximum stamina, maximum recoveries, and current heroic resource, so that other tools don't have to work them out.
+
+### Owlbear Rodeo
+
+Two companion projects bring all this to an [Owlbear Rodeo](https://www.owlbear.rodeo) table:
+
+- [forgesteel-obr-bridge](https://github.com/RickyTan01/forgesteel-obr-bridge) copies heroes' stamina, resources and conditions from the Warehouse onto their tokens, and passes hero rolls on to the room.
+- [connected-dice](https://github.com/RickyTan01/connected-dice) shows those rolls as 3D dice to everyone in the room.
+
+To connect something else, see the [campaign dice protocol](./src/logic/campaign-dice-protocol.md).
+
+### Given back to the original
+
+These began here and are now part of Forge Steel for everyone:
+
+- Stamina, recoveries and heroic resources in the Party window ([#964](https://github.com/andyaiken/forgesteel/pull/964), [#965](https://github.com/andyaiken/forgesteel/pull/965))
+- More reliable saving to the Warehouse ([#979](https://github.com/andyaiken/forgesteel/pull/979))
+- Heroic resources and toggled features keep their values when the app reloads ([#986](https://github.com/andyaiken/forgesteel/pull/986))
+
+### Hosting it yourself
+
+Images are built automatically:
+
+| Image | Branch |
+|---|---|
+| `ghcr.io/rickytan01/forgesteel:latest` | `main` |
+| `ghcr.io/rickytan01/forgesteel:dev` | `dev`, where changes are tried out first |
+
+```bash
+docker run -d --name forgesteel -p 8080:80 ghcr.io/rickytan01/forgesteel:latest
+```
+
+Put it behind HTTPS: shared dice don't work over plain `http`, except on `localhost`. To connect to your own Warehouse, enter `1551245932421255` under **Settings > Feature Flags**, then fill in its address and token under **Settings > Connections**.
+
+These settings are optional, and are given as environment variables:
+
+| Variable | |
+|---|---|
+| `FORGESTEEL_TURN_URLS`, `FORGESTEEL_TURN_USERNAME`, `FORGESTEEL_TURN_CREDENTIAL` | A TURN server, for devices that can't connect to each other directly. Anyone who can open the site can read these |
+| `FORGESTEEL_DROPBOX_CLIENT_ID` | The app key of a Dropbox app, to offer storing data in Dropbox |
+
+### Keeping up with the original
+
+Every day, this fork's changes are reapplied on top of the latest version of the original, tested, and pushed to `main`. That rewrites `main`'s history, so if you have a copy of it, update with `git fetch` and `git rebase` rather than `git pull`.
 
 ## Legal
 
